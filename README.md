@@ -27,6 +27,112 @@ Wavelink is a high-performance, zero-cloud peer-to-peer (P2P) file transfer appl
 
 ---
 
+## 🏗️ System Architecture
+
+Wavelink is architected for maximum throughput, low latency, and end-to-end data integrity over local area networks (LAN). It consists of an internal modular component architecture and an external binary framing protocol.
+
+### 1. External Network Protocol & Framing
+
+Communication occurs over a direct TCP socket connection on port **52341**. All network frames utilize a deterministic **8-byte binary header**:
+
+```text
++-------------------+--------------------+-----------------------+-------------------------+
+| Magic (4 bytes)   | Version (1 byte)   | Message Type (1 byte) | Payload Length (2 bytes)|
+| 0x41455448 ("AETH")| 0x01               | 0x01..0x06            | 0x0000..0xFFFF          |
++-------------------+--------------------+-----------------------+-------------------------+
+|                                    Payload (Variable Length)                             |
++------------------------------------------------------------------------------------------+
+```
+
+#### Protocol Message Types
+1. **`TRANSFER_REQ` (`0x01`)**: Sender initiates transfer request (`transferId`, `totalFiles`, `totalSizeBytes`).
+2. **`TRANSFER_RESP` (`0x02`)**: Receiver accepts/declines (`transferId`, `accepted: true`).
+3. **`FILE_META` (`0x03`)**: File metadata (`transferId`, `fileId`, `name`, `totalSizeBytes`, `chunkSize`, `totalChunks`).
+4. **`FILE_CHUNK` (`0x04`)**: Raw binary payload (64 KB chunks).
+5. **`TRANSFER_DONE` (`0x05`)**: Sender flags completion of stream.
+6. **`TRANSFER_DONE_ACK` (`0x06`)**: Receiver confirms disk write completion & buffer flush.
+
+---
+
+### 2. End-to-End Transfer Flow Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sender as Sender (Android / Mac)
+    participant Receiver as Receiver (Mac / Android)
+
+    Note over Sender,Receiver: 1. Discovery Phase (mDNS / Bonjour)
+    Receiver->>Sender: Advertise _vtransfer._tcp service (Port 52341)
+    Sender->>Receiver: Discover nearby peer & resolve Local IP
+
+    Note over Sender,Receiver: 2. Request & Handshake Phase
+    Sender->>Receiver: TCP Connect (Port 52341)
+    Sender->>Receiver: TRANSFER_REQ (totalFiles, totalSizeBytes)
+    Receiver->>Sender: TRANSFER_RESP (accepted: true)
+
+    Note over Sender,Receiver: 3. Streaming Chunks Phase
+    Sender->>Receiver: FILE_META (name, size, totalChunks)
+    loop For each 64KB chunk
+        Sender->>Receiver: FILE_CHUNK (raw binary bytes)
+        Receiver->>Receiver: Append chunk & update progress
+    end
+    Sender->>Receiver: TRANSFER_DONE
+
+    Note over Sender,Receiver: 4. Verification & Completion Phase
+    Receiver->>Receiver: Close FileHandle & Flush Disk Buffers
+    Receiver->>Sender: TRANSFER_DONE_ACK
+    Receiver->>Receiver: Trigger Native OS Banner Alert & Reveal File
+    Sender->>Receiver: Close TCP Socket (SO_LINGER queue protection)
+```
+
+---
+
+### 3. Internal Component Architecture
+
+```text
+                                WAVELINK SYSTEM ARCHITECTURE
+                                
+       macOS Client / Server                            Android Client / Server
+ +-------------------------------+                +-------------------------------+
+ |  WavelinkApp (SwiftUI / App)  |                |   MainActivity / Compose UI   |
+ +---------------+---------------+                +---------------+---------------+
+                 |                                                |
+                 v                                                v
+ +---------------+---------------+                +---------------+---------------+
+ |  AppState / TransferManager   |                |  AppViewModel / TransferMgr   |
+ +---------------+---------------+                +---------------+---------------+
+                 |                                                |
+        +--------+--------+                              +--------+--------+
+        |                 |                              |                 |
+        v                 v                              v                 v
+ +--------------+  +--------------+               +--------------+  +--------------+
+ | NWBrowser /  |  | NWListener / |               | NSD Manager /|  | ServerSocket |
+ | NWConnection |  | Server Engine|               | Client Engine|  | Engine       |
+ +--------------+  +--------------+               +--------------+  +--------------+
+        |                 |                              |                 |
+        +--------+--------+                              +--------+--------+
+                 |                                                |
+                 +================== Wi-Fi LAN ===================+
+                              Direct TCP Socket (Port 52341)
+```
+
+#### macOS Internal Architecture (Swift / Network.framework)
+- **`WavelinkApp.swift`**: App entry point, menu bar extra, `AppDelegate` for Finder Services (`NSServices` & `application(_:openFiles:)`), and `UNUserNotificationCenterDelegate`.
+- **`AppState.swift`**: `@MainActor` state store managing discovered peers, staged files, active progress, and persistent history.
+- **`BonjourDiscoveryManager.swift`**: Uses `NWBrowser` to discover `_vtransfer._tcp` services, implementing IP deduplication and serial subnet probing.
+- **`MacTransferServer.swift`**: TCP socket listener utilizing continuous stream buffering (`readStream` / `processBuffer`) and per-connection session isolation (`activeDownloads[ObjectIdentifier(connection)]`).
+- **`MacTransferClient.swift`**: TCP client handling binary frame encoding, chunk pacing, and acknowledgment callbacks.
+
+#### Android Internal Architecture (Kotlin / Jetpack Compose / Coroutines)
+- **`MainActivity.kt`**: Jetpack Compose UI container and runtime permission handling (`POST_NOTIFICATIONS`).
+- **`AppViewModel.kt`**: State holder for nearby devices, transfer progress, and persistent session storage.
+- **`AndroidNsdManager.kt` & `AndroidUdpBeacon.kt`**: Network Service Discovery & UDP broadcast beaconing for instant mobile-to-desktop discovery.
+- **`TransferForegroundService.kt`**: Android foreground service preventing OS task killing during transfers, managing heads-up alerts, sound chimes, and haptics.
+- **`AndroidTransferClient.kt` & `AndroidTransferManager.kt`**: Client socket engine featuring `SO_LINGER` (15s kernel packet protection) and bidirectional `receiveFrame` handshake.
+
+---
+
 ## 🛠️ Building from Source
 
 ### Prerequisites
@@ -68,8 +174,6 @@ Open `http://localhost:8080/landing.html` in your browser.
 ## 📤 How to Push to GitHub & Create a Release
 
 ### Step 1: Initialize Git and Commit Code
-Run the following commands in terminal:
-
 ```bash
 cd /Users/vishnuvikas/Downloads/transfer-app
 
@@ -84,7 +188,7 @@ git commit -m "Initial commit: Wavelink macOS, Android & Web P2P app"
 ```
 
 ### Step 2: Link Remote Repository & Push
-Replace `YOUR_USERNAME` and `Wavelink` with your GitHub details:
+Replace `YOUR_USERNAME` with your GitHub username:
 
 ```bash
 # 4. Set main branch
