@@ -94,6 +94,24 @@ body {
   border: 1.5px dashed var(--card-border);
 }
 
+.brand-logo-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--card-border);
+  box-shadow: 2px 2px 0px var(--shadow-sketch);
+}
+
+.hero-logo-img {
+  width: 96px;
+  height: 96px;
+  border-radius: 20px;
+  object-fit: cover;
+  border: 2px solid var(--card-border);
+  box-shadow: 4px 4px 0px var(--shadow-sketch);
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
