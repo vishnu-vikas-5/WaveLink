@@ -171,47 +171,6 @@ Open `http://localhost:8080/landing.html` in your browser.
 
 ---
 
-## 📤 How to Push to GitHub & Create a Release
-
-### Step 1: Initialize Git and Commit Code
-```bash
-cd /Users/vishnuvikas/Downloads/transfer-app
-
-# 1. Initialize git repo
-git init
-
-# 2. Add files to git tracking
-git add .
-
-# 3. Create initial commit
-git commit -m "Initial commit: Wavelink macOS, Android & Web P2P app"
-```
-
-### Step 2: Link Remote Repository & Push
-Replace `YOUR_USERNAME` with your GitHub username:
-
-```bash
-# 4. Set main branch
-git branch -M main
-
-# 5. Add remote GitHub URL
-git remote add origin https://github.com/YOUR_USERNAME/Wavelink.git
-
-# 6. Push code to GitHub
-git push -u origin main
-```
-
-### Step 3: Create GitHub Release with `.dmg` and `.apk`
-1. Go to your repository on GitHub: `https://github.com/YOUR_USERNAME/Wavelink`
-2. Click **Releases** → **Draft a new release**.
-3. Set Tag version: `v1.0.0`
-4. Set Release title: `Wavelink v1.0.0 Official Release`
-5. Drag & drop the following files into the **Attach binaries** box:
-   - `Wavelink.dmg` (macOS Installer)
-   - `Wavelink.apk` (Android Package)
-6. Click **Publish release**!
-
----
 
 ## 📜 License
 
