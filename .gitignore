@@ -1,0 +1,29 @@
+# OS / System
+.DS_Store
+Thumbs.db
+
+# Swift / macOS Build Outputs
+macOS/.build/
+*.xcodeproj/
+*.xcworkspace/
+Wavelink.app/
+AetherLink.app/
+
+# Android Build Outputs
+Android/.gradle/
+Android/build/
+Android/app/build/
+Android/local.properties
+Android/.idea/
+Android/*.iml
+Android/app/*.iml
+
+# Node / Web / Temp
+node_modules/
+npm-debug.log
+.idea/
+.vscode/
+
+# Keep root release binaries tracked for reference/release scripts
+!Wavelink.dmg
+!Wavelink.apk

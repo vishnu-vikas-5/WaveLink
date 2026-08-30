@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wavelink — Hand-Sketched P2P File Transfer</title>
+  <meta name="description" content="Local peer-to-peer high speed file transfer app with hand-sketched black & white monochrome design aesthetic.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div class="app-container">
+
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="logo-sketch-wrapper">
+          <svg class="sketch-logo-icon" viewBox="0 0 100 100" width="46" height="46">
+            <rect width="100" height="100" rx="22" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" opacity="0.6"/>
+            <!-- Outer circle frame -->
+            <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 3" opacity="0.4"/>
+            <!-- Top Wi-Fi arc -->
+            <path d="M 40,24 A 12,12 0 0,1 60,24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 35,20 A 18,18 0 0,1 65,20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <!-- Bottom Wi-Fi arc -->
+            <path d="M 40,76 A 12,12 0 0,0 60,76" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 35,80 A 18,18 0 0,0 65,80" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <!-- Phone outline -->
+            <rect x="18" y="34" width="16" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="26" cy="37" r="1" fill="currentColor"/>
+            <!-- Laptop screen outline -->
+            <rect x="62" y="38" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <path d="M 58,58 L 90,58" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- S-Wave Ribbon -->
+            <path d="M 26,50 C 35,58 45,42 55,50 C 65,58 70,46 76,46 C 70,52 65,60 55,52 C 45,44 35,60 26,52 Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="app-title">Wavelink</h1>
+          <div class="ip-badge">
+            <span class="dot-online"></span>
+            <span class="ip-text">Local IP: <strong id="local-ip-display">192.168.1.42</strong></span>
+            <button class="btn-icon-subtle" id="refresh-ip-btn" title="Refresh Local Network IP">⚡</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <a href="landing.html" class="sketch-btn btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Download Apps
+        </a>
+        <button class="sketch-btn btn-secondary" id="pair-qr-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h-3zM18 18h3v3h-3zM15 18h3v3h-3zM18 15h3v3h-3z"/></svg>
+          Pair QR
+        </button>
+        <button class="sketch-btn btn-secondary" id="direct-ip-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Direct IP
+        </button>
+        <button class="sketch-btn btn-icon" id="theme-toggle-btn" title="Toggle Pencil / Charcoal Theme">
+          <span id="theme-icon">🎨</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Layout -->
+    <main class="main-layout">
+
+      <!-- Left Column: Dropzone & File Queue -->
+      <section class="left-panel">
+        
+        <!-- Hand-Sketched File Drop Zone -->
+        <div class="sketch-card drop-zone-card" id="drop-zone">
+          <input type="file" id="file-input" multiple style="display: none;">
+          <div class="drop-zone-content">
+            <div class="sketch-icon-bubble">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <h2 class="drop-title">Drag & Drop Files Here</h2>
+            <p class="drop-subtitle">or <button class="btn-link" id="browse-btn">click to browse</button> from your device</p>
+            <div class="sketch-pill-tag">No File Size Limits • Zero Cloud • Pure P2P</div>
+          </div>
+        </div>
+
+        <!-- Selected Files Staging Box -->
+        <div class="sketch-card staged-card" id="staged-card" style="display: none;">
+          <div class="card-header">
+            <h3>Staged Files (<span id="staged-count">0</span>)</h3>
+            <button class="btn-text-danger" id="clear-staged-btn">Clear All</button>
+          </div>
+          <ul class="file-list" id="staged-files-list"></ul>
+          <div class="send-action-bar">
+            <select class="sketch-select" id="device-select-target">
+              <option value="">Select target device...</option>
+            </select>
+            <button class="sketch-btn btn-primary" id="send-files-btn">
+              <span>Send Files</span> ➔
+            </button>
+          </div>
+        </div>
+
+        <!-- Active / Recent Transfers -->
+        <div class="sketch-card transfers-card">
+          <div class="card-header">
+            <h3>Transfers & History</h3>
+            <button class="btn-text-subtle" id="clear-transfers-btn">Clear Completed</button>
+          </div>
+          <div class="transfers-list" id="transfers-list">
+            <div class="empty-state">
+              <p>No active transfers yet. Drop files above and tap a device to initiate high-speed transfer.</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Column: Radar & Nearby Devices -->
+      <section class="right-panel">
+
+        <!-- Sketched Device Discovery Radar Card -->
+        <div class="sketch-card radar-card">
+          <div class="card-header">
+            <h3>Nearby P2P Devices</h3>
+            <div class="radar-status-badge">
+              <span class="pulse-ring"></span>
+              <span>Scanning Wi-Fi</span>
+            </div>
+          </div>
+
+          <!-- Interactive Hand-drawn Canvas Radar -->
+          <div class="radar-canvas-container">
+            <canvas id="radar-canvas" width="300" height="220"></canvas>
+          </div>
+
+          <!-- Nearby Devices List -->
+          <div class="devices-list" id="devices-list">
+            <!-- Dynamic device rows generated here -->
+          </div>
+        </div>
+
+        <!-- Security & Protocol Badge -->
+        <div class="sketch-card security-card">
+          <div class="security-content">
+            <div class="shield-icon">🛡️</div>
+            <div>
+              <h4>End-to-End Encrypted</h4>
+              <p>TLS 1.3 Local Network P2P Tunnel. Direct device-to-device transport without third-party servers.</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- QR Pairing Modal -->
+  <div class="modal-backdrop" id="qr-modal">
+    <div class="sketch-card modal-box">
+      <button class="modal-close-btn" id="close-qr-modal">✕</button>
+      <h3 class="modal-title">Mobile Pairing QR</h3>
+      <p class="modal-subtitle">Open Wavelink on your phone and point camera here:</p>
+      
+      <div class="qr-canvas-box">
+        <canvas id="qr-canvas" width="180" height="180"></canvas>
+      </div>
+
+      <div class="pair-code-info">
+        <span>Session Code:</span>
+        <code id="pair-session-code">ATH-8942-WAVE</code>
+      </div>
+
+      <button class="sketch-btn btn-primary btn-full" id="close-qr-modal-btn">Done</button>
+    </div>
+  </div>
+
+  <!-- Direct IP Modal -->
+  <div class="modal-backdrop" id="ip-modal">
+    <div class="sketch-card modal-box">
+      <button class="modal-close-btn" id="close-ip-modal">✕</button>
+      <h3 class="modal-title">Connect via Direct IP</h3>
+      <p class="modal-subtitle">Enter the local IP address of the target peer:</p>
+      
+      <div class="form-group">
+        <input type="text" class="sketch-input" id="direct-ip-input" placeholder="e.g. 192.168.1.15">
+      </div>
+
+      <div class="modal-actions">
+        <button class="sketch-btn btn-secondary" id="cancel-ip-btn">Cancel</button>
+        <button class="sketch-btn btn-primary" id="connect-ip-btn">Connect & Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

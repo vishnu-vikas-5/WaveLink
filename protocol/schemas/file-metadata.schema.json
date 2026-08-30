@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FileMetadata",
+  "type": "object",
+  "required": ["transferId", "fileId", "name", "relativePath", "totalSizeBytes", "chunkSize", "totalChunks", "sha256Hash", "isFolder"],
+  "properties": {
+    "transferId": { "type": "string" },
+    "fileId": { "type": "string" },
+    "name": { "type": "string" },
+    "relativePath": { "type": "string" },
+    "totalSizeBytes": { "type": "integer", "minimum": 0 },
+    "chunkSize": { "type": "integer", "minimum": 1024 },
+    "totalChunks": { "type": "integer", "minimum": 0 },
+    "sha256Hash": { "type": "string" },
+    "isFolder": { "type": "boolean" }
+  }
+}

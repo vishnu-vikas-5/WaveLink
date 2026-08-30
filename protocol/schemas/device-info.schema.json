@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeviceInfo",
+  "type": "object",
+  "required": ["deviceId", "deviceName", "deviceType", "protocolVersion", "capabilities"],
+  "properties": {
+    "deviceId": { "type": "string" },
+    "deviceName": { "type": "string" },
+    "deviceType": { "type": "string", "enum": ["mac", "android"] },
+    "protocolVersion": { "type": "integer", "minimum": 1 },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
