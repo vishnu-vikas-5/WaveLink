@@ -29,6 +29,8 @@ sealed class V2Prompt {
     /** Sender: type the PIN shown on the other device. */
     data class EnterPin(val peerName: String, val answer: CompletableFuture<String?>) : V2Prompt()
     /** Receiver: accept this transfer? */
+    /** Browser page: may this browser connect? */
+    data class ApproveBrowser(val what: String, val answer: CompletableFuture<Boolean>) : V2Prompt()
     data class AcceptOffer(val peerName: String, val files: Int, val totalBytes: Long, val freeBytes: Long, val answer: CompletableFuture<Boolean>) : V2Prompt()
 }
 
@@ -127,7 +129,72 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
         }
     }
 
-    fun stop() { receiver?.stop(); receiver = null }
+    fun stop() { receiver?.stop(); receiver = null; web?.stop(); web = null }
+
+    // ---- Browser page (iPhone or any browser), port 52345, plain HTTP ----
+
+    private var web: WebServer? = null
+    private val _webShared = MutableStateFlow<List<String>>(emptyList())
+    /** Names of files the browser page currently offers. */
+    val webShared: StateFlow<List<String>> = _webShared.asStateFlow()
+
+    private fun startWeb() {
+        if (web != null) return
+        val hooks = object : WebHooks {
+            override fun approveBrowser(what: String): Boolean {
+                val f = CompletableFuture<Boolean>()
+                return ask(V2Prompt.ApproveBrowser(what, f), f, 120, false)
+            }
+            override fun onUploadProgress(name: String, received: Long, total: Long) {
+                listener?.onV2Progress("web-$name", name, true, received, total, 0.0)
+            }
+            override fun onUploadSaved(file: File) {
+                listener?.onV2Finished("web-${file.name}", file.name, true, true, null)
+                TransferForegroundService.showCompletionNotification(context, "File received", "Saved and verified in Downloads/Wavelink", true)
+            }
+            override fun onProblem(message: String) { _notice.value = message }
+        }
+        val asset = { name: String -> try { context.assets.open("webpage/$name").use { it.readBytes() } } catch (e: IOException) { null } }
+        try {
+            web = WebServer(me.deviceName, downloadsDir, hooks, asset, AndroidPreallocator).also { it.start() }
+        } catch (e: Exception) {
+            _notice.value = "WaveLink could not start the browser page. Another app may be using port ${WebServer.PORT}."
+        }
+    }
+
+    /** A new one-time link for the QR code (valid 10 minutes, one browser). Null if the page could not start. */
+    fun newBrowserLink(lanIp: String): String? { startWeb(); return web?.newToken(lanIp) }
+
+    /** Offers these files on the browser page. */
+    fun shareWithBrowser(uris: List<Uri>) {
+        startWeb()
+        val w = web ?: return
+        uris.forEach { uri ->
+            try {
+                try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
+                var name = "file"; var size = -1L
+                context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) ?: name }
+                        c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { if (!c.isNull(it)) size = c.getLong(it) }
+                    }
+                }
+                if (size < 0) context.contentResolver.openFileDescriptor(uri, "r")?.use { size = it.statSize }
+                if (size < 0) throw IOException("unknown size")
+                w.shareSource(name, size) {
+                    // Closing the channel closes the stream, and AutoCloseInputStream closes the descriptor.
+                    val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("gone")
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
+                }
+            } catch (e: Exception) {
+                _notice.value = "WaveLink could not open one of the selected files."
+            }
+        }
+        _webShared.value = w.shared().map { it.name }
+    }
+
+    /** Stops offering files and signs out every browser. The page keeps running for new QR codes. */
+    fun stopBrowserSharing() { web?.stopSharing(); _webShared.value = emptyList() }
 
     private fun uriSource(uri: Uri): Source {
         var name = "file"

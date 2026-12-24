@@ -1,6 +1,11 @@
 package com.vishnu.vtransfer.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.asImageBitmap
+import com.vishnu.vtransfer.security.QRCodeGenerator
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -78,6 +83,39 @@ fun SettingsScreen(
                             Text(d.deviceName, modifier = Modifier.weight(1f))
                             TextButton(onClick = { viewModel.v2.forget(d.fingerprint) }) { Text("Forget") }
                         }
+                    }
+                }
+            }
+
+            // Browser page: an iPhone (or any browser) scans the QR code to download shared files or send files here.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Share with an iPhone or any browser", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Scan the code with the iPhone camera. Both devices must be on the same Wi-Fi. The page is not encrypted, so only use it on a network you trust. Keep the iPhone screen on until it finishes.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    val shared by viewModel.v2.webShared.collectAsState()
+                    var link by remember { mutableStateOf<String?>(null) }
+                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        if (uris.isNotEmpty()) viewModel.v2.shareWithBrowser(uris)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { link = viewModel.v2.newBrowserLink(uiState.localIP) }) { Text(if (link == null) "Show QR code" else "New QR code") }
+                        OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Add files") }
+                    }
+                    link?.let { url ->
+                        val bmp = remember(url) { QRCodeGenerator.generateBitmap(url, 600, 600).asImageBitmap() }
+                        Image(bmp, contentDescription = "QR code for the WaveLink browser page", modifier = Modifier.size(220.dp))
+                        Text("Works once, for 10 minutes. You will be asked to allow the browser.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (shared.isEmpty()) {
+                        Text("No files shared yet. The browser can still send files to this phone.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        shared.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    if (shared.isNotEmpty() || link != null) {
+                        TextButton(onClick = { viewModel.v2.stopBrowserSharing(); link = null }) { Text("Stop sharing") }
                     }
                 }
             }

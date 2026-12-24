@@ -46,7 +46,8 @@ class WebServer(
         fun randHex(): String = Wire.hex(ByteArray(16).also { rnd.nextBytes(it) })
     }
 
-    data class SharedFile(val id: String, val file: File, val name: String, val size: Long)
+    /** A file offered to the browser. [open] gives a fresh positional-read channel. */
+    class SharedFile(val id: String, val name: String, val size: Long, val open: () -> java.nio.channels.FileChannel)
 
     private class Upload(val name: String, val size: Long, var received: Long, val part: File, val meta: File, val raf: RandomAccessFile, var hasher: MessageDigest?)
 
@@ -82,8 +83,11 @@ class WebServer(
         return "http://$lanIp:$PORT/?t=$t"
     }
 
-    fun share(list: List<File>) { list.filter { it.isFile }.forEach { files += SharedFile(randHex().take(16), it, it.name, it.length()) } }
-    /** For Android content URIs copied or opened elsewhere: share any readable file. */
+    fun share(list: List<File>) { list.filter { it.isFile }.forEach { f -> shareSource(f.name, f.length()) { RandomAccessFile(f, "r").channel } } }
+    /** Shares anything that can be opened as a channel (Android content URIs). */
+    fun shareSource(name: String, size: Long, open: () -> java.nio.channels.FileChannel) {
+        files += SharedFile(randHex().take(16), Names.sanitize(name), size, open)
+    }
     fun shared(): List<SharedFile> = files.toList()
     fun stopSharing() { files.clear(); tokens.clear(); sessions.clear(); requests.clear() }
 
@@ -322,9 +326,9 @@ class WebServer(
     }
 
     private fun sendFile(o: OutputStream, f: SharedFile, range: String) {
-        val raf = try { RandomAccessFile(f.file, "r") } catch (e: IOException) { json(o, 404, JSONObject().put("message", "That file is gone.")); return }
-        raf.use {
-            val size = raf.length()
+        val ch = try { f.open() } catch (e: Exception) { json(o, 404, JSONObject().put("message", "That file is gone.")); return }
+        ch.use {
+            val size = f.size
             val r = if (range.isEmpty()) null else parseRange(range, size)
             if (r != null && r.first < 0) {
                 o.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$size\r\nContent-Length: 0\r\n\r\n".toByteArray()); o.flush(); return
@@ -343,13 +347,14 @@ class WebServer(
             if (code == 206) sb.append("Content-Range: bytes $start-$end/$size\r\n")
             sb.append("\r\n")
             o.write(sb.toString().toByteArray(Charsets.UTF_8))
-            val buf = ByteArray(1 shl 20)
+            val buf = ByteBuffer.allocate(1 shl 20)
             var off = start
             var left = len
             while (left > 0) {
-                val n = minOf(left, buf.size.toLong()).toInt()
-                raf.seek(off); raf.readFully(buf, 0, n)
-                o.write(buf, 0, n)
+                buf.clear(); buf.limit(minOf(left, buf.capacity().toLong()).toInt())
+                val n = ch.read(buf, off)
+                if (n <= 0) throw IOException("file shrank")
+                o.write(buf.array(), 0, n)
                 off += n; left -= n
             }
             o.flush()

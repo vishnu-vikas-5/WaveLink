@@ -79,6 +79,15 @@ fun V2Dialogs(prompt: V2Prompt?, notice: String?, onDismissPrompt: () -> Unit, o
             confirmButton = { Button(onClick = { prompt.answer.complete(true) }) { Text("Accept") } },
             dismissButton = { TextButton(onClick = { prompt.answer.complete(false) }) { Text("Decline") } }
         )
+        is V2Prompt.ApproveBrowser -> AlertDialog(
+            onDismissRequest = { prompt.answer.complete(false) },
+            title = { Text("Let a browser connect?") },
+            text = {
+                Text("A ${prompt.what} scanned your WaveLink code and wants to see the files you shared and send files here. Only allow it if that is you or someone you trust.")
+            },
+            confirmButton = { Button(onClick = { prompt.answer.complete(true) }) { Text("Allow") } },
+            dismissButton = { TextButton(onClick = { prompt.answer.complete(false) }) { Text("Don't allow") } }
+        )
         null -> {}
     }
     if (prompt == null && notice != null) {

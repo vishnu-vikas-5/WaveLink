@@ -40,15 +40,11 @@ data class QRPairingPayload(
 }
 
 object QRCodeGenerator {
+    /** A real, scannable QR code (ZXing). The old version drew a placeholder pattern. */
     fun generateBitmap(content: String, width: Int = 512, height: Int = 512): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val hash = content.hashCode()
-        for (x in 0 until width) {
-            for (y in 0 until height) {
-                val isModule = ((x / 16) + (y / 16) + hash) % 2 == 0
-                bitmap.setPixel(x, y, if (isModule) Color.BLACK else Color.WHITE)
-            }
-        }
-        return bitmap
+        val hints = mapOf(com.google.zxing.EncodeHintType.MARGIN to 2, com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(content, com.google.zxing.BarcodeFormat.QR_CODE, width, height, hints)
+        val px = IntArray(m.width * m.height) { i -> if (m.get(i % m.width, i / m.width)) Color.BLACK else Color.WHITE }
+        return Bitmap.createBitmap(px, m.width, m.height, Bitmap.Config.ARGB_8888)
     }
 }
