@@ -174,3 +174,16 @@ v2 runs TLS on its own port (52343), advertised in the mDNS TXT record as
 `HELLO` with `protocolVersion: 2` on 52341; a v2 receiver answers
 `protocolVersion: 2` plus its v2 port, an old Android answers `1`, an old Mac
 answers nothing (timeout, then v1). v1 stays exactly as it is.
+
+
+## Found later (during v2 work)
+
+- **Android QR codes were not real QR codes.** `security/QRCodeGenerator.kt` drew a checkerboard
+  pattern from a hash of the text, so nothing could scan it. v2 replaces it with ZXing so the
+  browser-page QR code works. (The Mac generator already used Core Image and was fine.)
+- **Mac minimum version mismatch.** `Info.plist` says macOS 12.0, but `Package.swift` builds for
+  macOS 14, so the app will not start on macOS 12 or 13. Left as is; the site says macOS 14.
+- **Long resumes could time out.** After a resume of a very large file, the receiver hashed the
+  whole already-received part before answering, and the other side gave up after 30 s of
+  silence. Found from a CI failure; fixed in all three implementations (hash a little at a time,
+  PING while finishing, idle limit 120 s).
