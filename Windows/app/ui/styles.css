@@ -1,0 +1,30 @@
+/* Monochrome, hand-sketched look to match the website (see /web/styles.css). */
+:root { --ink: #1b1b1b; --paper: #fbfaf7; --muted: #6d6d6d; --line: #1b1b1b; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--paper);
+  background-image: radial-gradient(#d9d6cf 1px, transparent 1px); background-size: 18px 18px; }
+header h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+.sub, .small { color: var(--muted); font-size: 12px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px 10px 16px 9px / 9px 15px 10px 14px; padding: 12px 14px; margin: 12px 0;
+  box-shadow: 3px 3px 0 var(--line); }
+.card h2 { margin: 0 0 8px; font-size: 16px; }
+.card h3 { margin: 12px 0 4px; font-size: 13px; }
+.drop { border-style: dashed; text-align: center; }
+.drop.over { background: #f1efe9; }
+.notice { border-color: #8a5a00; box-shadow: 3px 3px 0 #8a5a00; }
+.hidden { display: none; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #ccc; }
+.list li:last-child { border-bottom: 0; }
+.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { font: inherit; border: 2px solid var(--line); background: #fff; border-radius: 8px 6px 9px 5px; padding: 4px 10px; cursor: pointer; }
+button:hover { background: #f1efe9; }
+button.link { border: 0; background: none; text-decoration: underline; padding: 0; color: var(--ink); }
+.pin { font: 600 28px/1 ui-monospace, Consolas, monospace; letter-spacing: 4px; margin: 6px 0; }
+.bar { height: 8px; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 4px; }
+.bar > div { height: 100%; background: var(--ink); }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-box { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; max-width: 380px; width: 100%; box-shadow: 4px 4px 0 var(--line); }
+.modal-box .code { font: 600 30px ui-monospace, Consolas, monospace; letter-spacing: 3px; text-align: center; margin: 8px 0; }
+.row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+input[type=text] { font: 600 20px ui-monospace, Consolas, monospace; letter-spacing: 4px; width: 100%; padding: 6px; border: 2px solid var(--line); border-radius: 8px; }

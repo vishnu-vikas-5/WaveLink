@@ -1,0 +1,26 @@
+[package]
+name = "wavelink-windows"
+version = "0.2.0"
+edition = "2021"
+description = "WaveLink for Windows (protocol v2)"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+wavelink-core = { path = "../../core" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+mdns-sd = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "5"
+crossbeam-channel = "0.5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Power", "Win32_Security_Cryptography", "Win32_Foundation"] }
+winreg = "0.52"
