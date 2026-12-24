@@ -18,6 +18,20 @@ Wavelink is a high-performance, zero-cloud peer-to-peer (P2P) file transfer appl
 
 ---
 
+## Version 2 (branch `transfer-v2`)
+
+- **Encrypted, verified transfers.** Mac, Android and the new Windows app talk protocol v2: TLS 1.3, one-time pairing with a PIN and a matching 6-digit code, then trusted devices. Every chunk carries a CRC32C and every file is checked with SHA-256 before it is saved. Details: [`protocol/protocol-v2.md`](./protocol/protocol-v2.md).
+- **Resume.** An interrupted transfer (Wi-Fi drop, app restart, reboot) continues from the last saved point instead of starting over.
+- **Free-space check** before a transfer starts, and the space is reserved, so a full disk fails at the start, not at 95%.
+- **Old apps still work.** A v2 app talks the old protocol to a v1 app automatically.
+- **Speed test.** Settings → Speed test sends test data for 30 seconds and says how long 20 GB would take on your network. Your Wi-Fi is usually the limit, not the app.
+- **Windows app** in [`Windows/`](./Windows) (not yet tested on a real PC).
+- **iPhone and any browser.** In Settings, "Share with an iPhone or any browser" shows a QR code. The iPhone opens a page served by your Mac, PC or Android phone to download shared files or send files back. **That page is plain HTTP and is not encrypted on the Wi-Fi**; only use it on a network you trust. Each QR code works once, for 10 minutes, and you must allow the browser. iPhone to iPhone is not possible (an iPhone cannot run the page server).
+
+> The speeds and "unlimited" claims above this section are from v1 and were never measured. See [`AUDIT.md`](./AUDIT.md) and [`TESTING.md`](./TESTING.md) for measured numbers.
+
+---
+
 ## 📦 Downloads & Releases
 
 | Platform | File | Compatibility | Description |
