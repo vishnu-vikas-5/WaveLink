@@ -1,0 +1,60 @@
+{
+  "vectors": [
+    {
+      "size": 10485883,
+      "chunkSize": 1048576,
+      "chunks": 11,
+      "done": [
+        0,
+        1,
+        2,
+        5,
+        10
+      ],
+      "bitmap": "5CA=",
+      "missing": [
+        [
+          3145728,
+          5242880
+        ],
+        [
+          6291456,
+          10485760
+        ]
+      ]
+    },
+    {
+      "size": 0,
+      "chunkSize": 1048576,
+      "chunks": 0,
+      "done": [],
+      "bitmap": "",
+      "missing": []
+    },
+    {
+      "size": 3145728,
+      "chunkSize": 1048576,
+      "chunks": 3,
+      "done": [],
+      "bitmap": "AA==",
+      "missing": [
+        [
+          0,
+          3145728
+        ]
+      ]
+    },
+    {
+      "size": 3145728,
+      "chunkSize": 1048576,
+      "chunks": 3,
+      "done": [
+        0,
+        1,
+        2
+      ],
+      "bitmap": "4A==",
+      "missing": []
+    }
+  ]
+}
