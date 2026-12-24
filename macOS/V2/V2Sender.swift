@@ -110,7 +110,7 @@ public final class V2Sender {
         let events = EventQueue()
         Thread.detachNewThread {
             while true {
-                do { events.push(try c.recv(timeout: 60)) } catch { events.push((0xFF, Data())); return }
+                do { events.push(try c.recv(timeout: 600)) } catch { events.push((0xFF, Data())); return }
             }
         }
         var w = WindowState(total: total, files: sources.count)
@@ -194,7 +194,7 @@ public final class V2Sender {
                 let data = try src.read(at: off, count: len)
                 if full && off == hashed { hasher.update(data: data); hashed += UInt64(len) }
                 while w.sent - min(w.acked, w.sent) >= V2Sender.window {
-                    guard let e = events.pop(timeout: 30) else { throw V2Error.timeout }
+                    guard let e = events.pop(timeout: 120) else { throw V2Error.timeout }
                     if try handle(e, file: file, resend: &resend, w: &w, hooks: hooks, c: c) != nil { throw V2Error.protocolError("early FILE_RESULT") }
                 }
                 while let e = events.pop(timeout: 0) { _ = try handle(e, file: file, resend: &resend, w: &w, hooks: hooks, c: c) }

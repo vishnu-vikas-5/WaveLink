@@ -81,7 +81,7 @@ pub fn new_transfer_id() -> String {
     hex::encode(b)
 }
 
-const IDLE: Duration = Duration::from_secs(30);
+const IDLE: Duration = Duration::from_secs(120);
 
 pub fn send(
     addr: SocketAddr,

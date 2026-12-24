@@ -68,7 +68,7 @@ public final class V2Receiver {
         var trusted = state == .trusted
         var attempts = 0
         while true {
-            let f = try c.recv(timeout: 30)
+            let f = try c.recv(timeout: 120)
             switch f.type {
             case V2Wire.pairReq:
                 attempts += 1
@@ -162,7 +162,7 @@ public final class V2Receiver {
         let base = parts.compactMap { $0 }.reduce(UInt64(0)) { $0 + $1.map.doneBytes }
         var lastProgress = Date.distantPast
         while true {
-            let f = try c.recv(timeout: 30)
+            let f = try c.recv(timeout: 120)
             switch f.type {
             case V2Wire.data:
                 let (file, offset, crc) = try V2Wire.decodeDataHeader(f.payload)
@@ -196,7 +196,7 @@ public final class V2Receiver {
                 if !part.map.complete {
                     try c.sendJSON(V2Wire.fileResult, ["file": file, "ok": false, "missing": part.map.missing]); continue
                 }
-                if try part.hashHex().caseInsensitiveCompare(o["sha256"] as? String ?? "") == .orderedSame {
+                if try part.hashHex(tick: { try c.send(V2Wire.ping) }).caseInsensitiveCompare(o["sha256"] as? String ?? "") == .orderedSame {
                     let url = try part.finish()
                     parts[i] = nil
                     hooks?.onFileSaved(transferId: tid, url: url)

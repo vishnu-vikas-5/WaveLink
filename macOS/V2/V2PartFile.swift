@@ -127,18 +127,25 @@ final class V2PartFile {
         return d
     }
 
-    private func catchUp() throws {
+    /// Hash the done prefix, at most `budget` bytes; `tick` runs about every 5 s.
+    private func catchUp(budget: UInt64, tick: () throws -> Void) throws {
         let cs = UInt64(map.chunkSize)
-        while hashedUpto < map.size && map.isDone(hashedUpto / cs) {
+        var hashedNow: UInt64 = 0
+        var lastTick = Date()
+        while hashedUpto < map.size && hashedNow < budget && map.isDone(hashedUpto / cs) {
             let len = Int(map.chunkLen(hashedUpto / cs))
             hasher.update(data: try readAt(hashedUpto, len))
             hashedUpto += UInt64(len)
+            hashedNow += UInt64(len)
+            if Date().timeIntervalSince(lastTick) > 5 { try tick(); lastTick = Date() }
         }
     }
 
+    /// Call after every write; cheap when nothing is pending. After a resume the prefix that was
+    /// already received is hashed a little at a time (64 MiB per call), so ACKs keep flowing.
     func advanceHash() throws {
         let cs = UInt64(map.chunkSize)
-        if hashedUpto < map.size && map.isDone(hashedUpto / cs) { try catchUp() }
+        if hashedUpto < map.size && map.isDone(hashedUpto / cs) { try catchUp(budget: 64 << 20, tick: {}) }
     }
 
     /// Data first, then the map: a chunk is durable only after this.
@@ -166,8 +173,9 @@ final class V2PartFile {
         }
     }
 
-    func hashHex() throws -> String {
-        try catchUp()
+    /// Finish hashing; `tick` runs about every 5 s (the receiver sends PING from it).
+    func hashHex(tick: () throws -> Void = {}) throws -> String {
+        try catchUp(budget: UInt64.max, tick: tick)
         guard hashedUpto == map.size else { throw V2Error.protocolError("incomplete") }
         return V2Wire.hex(Data(hasher.finalize()))
     }

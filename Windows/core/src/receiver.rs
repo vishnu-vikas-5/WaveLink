@@ -45,7 +45,7 @@ pub struct Receiver {
     stop: AtomicBool,
 }
 
-const IDLE: Duration = Duration::from_secs(30);
+const IDLE: Duration = Duration::from_secs(120);
 
 impl Receiver {
     pub fn new(
@@ -316,7 +316,7 @@ impl Receiver {
                         c.send_json(t::FILE_RESULT, &FileResult { file: end.file, ok: false, missing, reason: None })?;
                         continue;
                     }
-                    let got = part.hash_hex()?;
+                    let got = part.hash_hex_with(&mut || c.send(t::PING, &[]))?;
                     if got.eq_ignore_ascii_case(&end.sha256) {
                         let path = parts[i].take().unwrap().finish()?;
                         self.hooks.on_file_saved(&offer.transfer_id, &path);

@@ -229,8 +229,9 @@ bug or a memory/disk fault; it is still caught.
 
 ### Liveness
 
-PING every 10 s when nothing else was sent; PONG in reply. No frame for 30 s
-means the connection is dead. Either side may close; the transfer is then
+PING every 10 s when nothing else was sent; PONG in reply. No frame for 120 s
+means the connection is dead. (It was 30 s; a slow disk flushing 16 MiB on a busy
+machine was seen to stall an ACK for longer than that, so the limit was raised.) Either side may close; the transfer is then
 paused, not failed.
 
 ### Parallel connections (optional, off by default)

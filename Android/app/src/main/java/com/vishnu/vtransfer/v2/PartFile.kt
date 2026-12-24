@@ -70,21 +70,30 @@ class PartFile private constructor(
         }
     }
 
+    /**
+     * Call after every write; cheap when nothing is pending. After a resume the prefix that was
+     * already received is hashed a little at a time (64 MiB per call), so ACKs keep flowing.
+     */
     fun advanceHash() {
         val cs = map.chunkSize.toLong()
-        if (hashedUpto < map.size && map.isDone(hashedUpto / cs)) catchUp()
+        if (hashedUpto < map.size && map.isDone(hashedUpto / cs)) catchUp(HASH_STEP) {}
     }
 
-    private fun catchUp() {
+    /** Hash the done prefix, at most [budget] bytes; [tick] runs about every 5 s. */
+    private fun catchUp(budget: Long, tick: () -> Unit) {
         val cs = map.chunkSize.toLong()
         val buf = ByteArray(map.chunkSize)
-        while (hashedUpto < map.size) {
+        var hashedNow = 0L
+        var lastTick = System.nanoTime()
+        while (hashedUpto < map.size && hashedNow < budget) {
             val idx = hashedUpto / cs
             if (!map.isDone(idx)) break
             val len = map.chunkLen(idx).toInt()
             readAt(hashedUpto, buf, len)
             hasher.update(buf, 0, len)
             hashedUpto += len
+            hashedNow += len
+            if (System.nanoTime() - lastTick > 5_000_000_000L) { tick(); lastTick = System.nanoTime() }
         }
     }
 
@@ -123,8 +132,9 @@ class PartFile private constructor(
         }
     }
 
-    fun hashHex(): String {
-        catchUp()
+    /** Finish hashing; [tick] runs about every 5 s (the receiver sends PING from it). */
+    fun hashHex(tick: () -> Unit = {}): String {
+        catchUp(Long.MAX_VALUE, tick)
         if (hashedUpto != map.size) throw ProtocolException("hash before complete")
         return Wire.hex((hasher.clone() as MessageDigest).digest())
     }
@@ -163,6 +173,8 @@ class PartFile private constructor(
     fun close() { try { raf.close() } catch (_: IOException) {} }
 
     companion object {
+        /** How much of an already-received prefix [advanceHash] hashes per call. */
+        const val HASH_STEP = 64L * 1024 * 1024
         private fun paths(dir: File, tid: String, name: String): Pair<File, File> {
             val t = tid.take(8)
             return File(dir, "$name.$t.wlpart") to File(dir, "$name.$t.wlpart.map")

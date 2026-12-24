@@ -10,6 +10,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// How much of an already-received prefix `advance_hash` hashes per call.
+const HASH_STEP: u64 = 64 * 1024 * 1024;
+
 /// Free bytes needed beyond the file itself: max(512 MiB, 2% of the volume).
 pub fn safety_margin(dir: &Path) -> u64 {
     let total = fs4::total_space(dir).unwrap_or(0);
@@ -180,10 +183,14 @@ impl PartFile {
     }
 
     /// Feed the hasher with chunks already on disk that follow the hashed prefix.
-    fn catch_up_hash(&mut self) -> Result<()> {
+    /// Hash the done prefix, at most `budget` bytes. `tick` runs about every 5 s so the caller
+    /// can keep the connection alive while a long resumed prefix is hashed.
+    fn catch_up_hash(&mut self, budget: u64, tick: &mut dyn FnMut() -> Result<()>) -> Result<()> {
         let cs = self.map.chunk_size as u64;
         let mut buf = vec![0u8; cs as usize];
-        while self.hashed_upto < self.map.size {
+        let mut hashed_now = 0u64;
+        let mut last_tick = std::time::Instant::now();
+        while self.hashed_upto < self.map.size && hashed_now < budget {
             let idx = self.hashed_upto / cs;
             if !self.map.is_done(idx) {
                 break;
@@ -192,21 +199,32 @@ impl PartFile {
             read_exact_at(&self.file, self.hashed_upto, &mut buf[..len])?;
             self.hasher.update(&buf[..len]);
             self.hashed_upto += len as u64;
+            hashed_now += len as u64;
+            if last_tick.elapsed() > std::time::Duration::from_secs(5) {
+                tick()?;
+                last_tick = std::time::Instant::now();
+            }
         }
         Ok(())
     }
 
-    /// Call after every write; cheap when nothing is pending.
+    /// Call after every write; cheap when nothing is pending. After a resume the prefix that
+    /// was already received is hashed a little at a time (64 MiB per call), so ACKs keep flowing.
     pub fn advance_hash(&mut self) -> Result<()> {
         let cs = self.map.chunk_size as u64;
         if self.hashed_upto < self.map.size && self.map.is_done(self.hashed_upto / cs) {
-            self.catch_up_hash()?;
+            self.catch_up_hash(HASH_STEP, &mut || Ok(()))?;
         }
         Ok(())
     }
 
     pub fn hash_hex(&mut self) -> Result<String> {
-        self.catch_up_hash()?;
+        self.hash_hex_with(&mut || Ok(()))
+    }
+
+    /// Finish hashing; `tick` runs about every 5 s (the receiver sends PING from it).
+    pub fn hash_hex_with(&mut self, tick: &mut dyn FnMut() -> Result<()>) -> Result<String> {
+        self.catch_up_hash(u64::MAX, tick)?;
         if self.hashed_upto != self.map.size {
             return Err(Error::protocol("hash requested before file is complete"));
         }

@@ -32,7 +32,7 @@ class Receiver(
 
     companion object {
         const val ACK_INTERVAL = 16L * 1024 * 1024
-        const val IDLE_MS = 30_000
+        const val IDLE_MS = 120_000
         const val MIN_CHUNK = 1 shl 20
         const val MAX_CHUNK = 4 shl 20
     }
@@ -204,7 +204,7 @@ class Receiver(
                         c.send(Wire.FILE_RESULT, json("file" to file, "ok" to false, "missing" to rangesJson(part.map.missing())))
                         continue
                     }
-                    if (part.hashHex().equals(o.getString("sha256"), ignoreCase = true)) {
+                    if (part.hashHex { c.send(Wire.PING) }.equals(o.getString("sha256"), ignoreCase = true)) {
                         val saved = part.finish()
                         parts[i] = null
                         hooks.onFileSaved(offer.transferId, saved)

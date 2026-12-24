@@ -71,7 +71,7 @@ class Sender(private val identity: TlsIdentity, private val trust: TrustStore) {
             val st = SendStats(tid)
             val events = LinkedBlockingQueue<Wire.Frame>()
             val reader = Thread({
-                try { while (true) events.put(c.recv(60_000)) } catch (_: Exception) { events.put(Wire.Frame(-1, ByteArray(0))) }
+                try { while (true) events.put(c.recv(600_000)) } catch (_: Exception) { events.put(Wire.Frame(-1, ByteArray(0))) }
             }, "wl-tx-events").apply { isDaemon = true; start() }
             val w = Window(files.size, files.sumOf { it.size })
             for ((i, src) in sources.withIndex()) {
@@ -193,7 +193,7 @@ class Sender(private val identity: TlsIdentity, private val trust: TrustStore) {
             @Suppress("UNCHECKED_CAST") val pair = item as Pair<Long, ByteArray>
             val (off, buf) = pair
             while (w.sent - minOf(w.acked, w.sent) >= WINDOW) {
-                val f = events.poll(30, TimeUnit.SECONDS) ?: throw IOException("receiver stopped answering")
+                val f = events.poll(120, TimeUnit.SECONDS) ?: throw IOException("receiver stopped answering")
                 if (onEvent(f, file, resend, st, w, hooks, c) != null) throw ProtocolException("early FILE_RESULT")
             }
             while (true) { val f = events.poll() ?: break; onEvent(f, file, resend, st, w, hooks, c) }
