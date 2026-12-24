@@ -141,8 +141,10 @@ fn resume_after_disconnect_at_30_60_95_percent() {
         o.faults = Faults::default();
         let st = sender::send(rx.addr, &tx.id, &tx.trust, &[src.clone()], &o, &hooks).unwrap();
         assert!(st.skipped_bytes > 0, "{pct}%: must resume, not restart");
-        assert!(st.skipped_bytes <= size * pct / 100);
-        // Anything acked before the cut must not be sent again.
+        // At most what was sent before the cut: the limit rounded up to the chunk that crossed it.
+        let cut = size * pct / 100;
+        let sent_before_cut = cut.div_ceil(MIB) * MIB;
+        assert!(st.skipped_bytes <= sent_before_cut, "{pct}%: skipped {} > sent {}", st.skipped_bytes, sent_before_cut);
         println!("{pct}%: resumed, skipped {} of {} bytes, re-sent {}", st.skipped_bytes, size, st.data_bytes_sent);
         assert_received(&rx, &*src);
     }
