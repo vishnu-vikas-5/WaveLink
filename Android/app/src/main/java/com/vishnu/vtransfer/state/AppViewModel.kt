@@ -15,6 +15,11 @@ import com.vishnu.vtransfer.networking.AndroidTransferServerListener
 import com.vishnu.vtransfer.networking.AndroidUdpBeacon
 import com.vishnu.vtransfer.networking.DeviceNameProvider
 import com.vishnu.vtransfer.networking.LocalIPAddress
+import com.vishnu.vtransfer.speedtest.SpeedTest
+import com.vishnu.vtransfer.speedtest.SpeedTestException
+import com.vishnu.vtransfer.speedtest.WifiLinkInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vishnu.vtransfer.transfer.AndroidTransferManager
 import com.vishnu.vtransfer.transfer.AndroidTransferManagerListener
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +38,14 @@ data class MainUiState(
     val pairStatusMessage: String? = null
 )
 
+data class SpeedTestUiState(
+    val running: Boolean = false,
+    val liveLine: String = "",
+    val resultLines: List<String> = emptyList(),
+    val error: String? = null,
+    val lastReceivedLine: String? = null
+)
+
 class AppViewModel(application: Application) : AndroidViewModel(application), AndroidTransferServerListener, AndroidTransferManagerListener {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -42,8 +55,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
     private val transferServer = AndroidTransferServer(application)
     private val transferManager = AndroidTransferManager(application)
     private val udpBeacon = AndroidUdpBeacon(application)
+    private val speedTestReceiver = SpeedTest()
+
+    private val _speedTest = MutableStateFlow(SpeedTestUiState())
+    val speedTest: StateFlow<SpeedTestUiState> = _speedTest.asStateFlow()
 
     init {
+        speedTestReceiver.startReceiver { result ->
+            _speedTest.value = _speedTest.value.copy(
+                lastReceivedLine = "Last test received by this phone: %.1f MB/s. %s".format(
+                    java.util.Locale.US, result.megabytesPerSecond, result.verdict
+                )
+            )
+        }
+
         transferServer.listener = this
         transferManager.listener = this
 
@@ -201,5 +226,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         val active = _uiState.value.activeTransfers.filter { it.id != item.id }
         val history = listOf(item) + _uiState.value.transferHistory
         _uiState.value = _uiState.value.copy(activeTransfers = active, transferHistory = history)
+    }
+
+    /** Speed test mode: 30 s of generated data to [host], no disk read. */
+    fun runSpeedTest(host: String) {
+        if (_speedTest.value.running) return
+        _speedTest.value = _speedTest.value.copy(running = true, liveLine = "Starting…", resultLines = emptyList(), error = null)
+        viewModelScope.launch {
+            val link = WifiLinkInfo.current(getApplication())
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SpeedTest.run(host, 30) { elapsed, mbps ->
+                        _speedTest.value = _speedTest.value.copy(
+                            liveLine = "%.0f s: sending at %.1f MB/s".format(java.util.Locale.US, elapsed, mbps)
+                        )
+                    }
+                }
+                _speedTest.value = _speedTest.value.copy(
+                    running = false,
+                    liveLine = "",
+                    resultLines = listOf(
+                        "Measured: %.1f MB/s (%.0f Mbps), counted by the receiving device.".format(
+                            java.util.Locale.US, result.megabytesPerSecond, result.megabytesPerSecond * 8
+                        ),
+                        result.verdict,
+                        if (result.meets10MinuteGoal) "10-minute goal: met." else "10-minute goal: not met.",
+                        "This phone: ${link.summary}."
+                    )
+                )
+            } catch (e: SpeedTestException) {
+                _speedTest.value = _speedTest.value.copy(running = false, liveLine = "", error = e.message)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        speedTestReceiver.stopReceiver()
+        super.onCleared()
     }
 }

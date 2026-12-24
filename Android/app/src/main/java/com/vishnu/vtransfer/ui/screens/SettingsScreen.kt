@@ -1,6 +1,8 @@
 package com.vishnu.vtransfer.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -17,6 +19,8 @@ fun SettingsScreen(
     onBack: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val speed by viewModel.speedTest.collectAsState()
+    var selectedHost by remember { mutableStateOf<String?>(null) }
     var nameField by remember { mutableStateOf("Android Device") }
 
     Scaffold(
@@ -35,7 +39,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .padding(padding)
                 .padding(16.dp)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             OutlinedTextField(
@@ -55,6 +60,41 @@ fun SettingsScreen(
                     Text("Local IP: ${uiState.localIP}", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("High-Speed P2P Wi-Fi Direct Engine Active", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Speed test mode: generated data, no disk read, 30 seconds.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Speed test", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Sends test data (nothing from your storage) to another WaveLink device for 30 seconds. Keep WaveLink open on both devices.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    val devices = uiState.nearbyDevices.filter { it.host != null }
+                    if (devices.isEmpty()) {
+                        Text("No devices found yet.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    devices.forEach { device ->
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = selectedHost == device.host,
+                                onClick = { selectedHost = device.host },
+                                enabled = !speed.running
+                            )
+                            Text(device.name)
+                        }
+                    }
+                    Button(
+                        onClick = { selectedHost?.let { viewModel.runSpeedTest(it) } },
+                        enabled = !speed.running && selectedHost != null
+                    ) {
+                        Text(if (speed.running) "Testing…" else "Run 30-second test")
+                    }
+                    if (speed.liveLine.isNotEmpty()) Text(speed.liveLine, style = MaterialTheme.typography.bodySmall)
+                    speed.resultLines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    speed.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    speed.lastReceivedLine?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
