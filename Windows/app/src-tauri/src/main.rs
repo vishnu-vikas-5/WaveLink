@@ -24,6 +24,8 @@ use wavelink_core::trust::TrustStore;
 
 struct AppCore {
     shared: Arc<Shared>,
+    web: Arc<wavelink_core::web::WebServer>,
+    web_url: std::sync::Mutex<Option<String>>,
     identity: Arc<Identity>,
     trust: Arc<TrustStore>,
     device_id: String,
@@ -97,6 +99,89 @@ impl ReceiverHooks for Hooks {
     fn on_busy(&self, busy: bool) {
         self.shared.set_busy(busy);
     }
+}
+
+// ---------- browser page (iPhone) ----------
+
+struct WebHooksImpl {
+    shared: Arc<Shared>,
+}
+
+impl wavelink_core::web::WebHooks for WebHooksImpl {
+    fn approve_browser(&self, what: &str) -> bool {
+        matches!(
+            self.shared.ask(|id| PromptView::ApproveBrowser { id, what: what.into() }, Duration::from_secs(120)),
+            Some(Answer::Yes(true))
+        )
+    }
+    fn on_upload_progress(&self, name: &str, received: u64, total: u64) {
+        self.shared.progress(&format!("web-{name}-{total}"), name, true, received, total, 0.0);
+    }
+    fn on_upload_saved(&self, path: &Path) {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let total = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        self.shared.finish(&format!("web-{name}-{total}"), &name, true, true, None);
+        let _ = self.shared.app.notification().builder().title("File received").body("Saved and verified in Downloads\\WaveLink").show();
+    }
+    fn on_problem(&self, message: &str) {
+        self.shared.set_notice(message);
+    }
+}
+
+/// This PC's address on the local network (no packet is sent).
+fn lan_ip() -> String {
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| {
+            s.connect("10.255.255.255:1")?;
+            s.local_addr()
+        })
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+fn qr_svg(text: &str) -> String {
+    qrcode::QrCode::new(text.as_bytes())
+        .map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).quiet_zone(true).build())
+        .unwrap_or_default()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebView {
+    url: Option<String>,
+    qr_svg: Option<String>,
+    files: Vec<serde_json::Value>,
+}
+
+#[tauri::command]
+fn web_state(core: State<'_, AppCore>) -> WebView {
+    let url = core.web_url.lock().unwrap().clone();
+    WebView {
+        qr_svg: url.as_deref().map(qr_svg),
+        url,
+        files: core.web.shared().iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "size": f.size})).collect(),
+    }
+}
+
+/// Shows a fresh one-time QR code (valid 10 minutes) and optionally adds files to share.
+#[tauri::command]
+fn web_share(app: tauri::AppHandle, core: State<'_, AppCore>, pick: bool) {
+    if pick {
+        use tauri_plugin_dialog::DialogExt;
+        if let Some(picked) = app.dialog().file().blocking_pick_files() {
+            let files: Vec<PathBuf> = picked.into_iter().filter_map(|f| f.into_path().ok()).collect();
+            core.web.share(&files);
+        }
+    }
+    *core.web_url.lock().unwrap() = Some(core.web.new_token(&lan_ip()));
+    core.shared.changed();
+}
+
+#[tauri::command]
+fn web_stop(core: State<'_, AppCore>) {
+    core.web.stop_sharing();
+    *core.web_url.lock().unwrap() = None;
+    core.shared.changed();
 }
 
 // ---------- sending ----------
@@ -412,6 +497,15 @@ fn main() {
                     })
                 });
             }
+            // Browser page for iPhone (plain HTTP on 52345; the page says it is not encrypted).
+            let web = wavelink_core::web::WebServer::new(&device_name, downloads.clone(), Arc::new(WebHooksImpl { shared: Arc::clone(&shared) }));
+            match TcpListener::bind(("0.0.0.0", wavelink_core::web::PORT)) {
+                Ok(l) => {
+                    let w2 = Arc::clone(&web);
+                    std::thread::spawn(move || w2.serve(l));
+                }
+                Err(_) => shared.set_notice("Port 52345 is in use, so the iPhone page is not available."),
+            }
             let discovery = discovery::start(&device_id, &device_name);
             let _ = platform::register_context_menu();
 
@@ -441,7 +535,7 @@ fn main() {
                     let _ = w.hide();
                 }
             }
-            app.manage(AppCore { shared, identity, trust, device_id, device_name, discovery });
+            app.manage(AppCore { shared, web, web_url: Default::default(), identity, trust, device_id, device_name, discovery });
             if !first_paths.is_empty() {
                 let h = handle.clone();
                 std::thread::spawn(move || {
@@ -464,7 +558,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, send_to, pick_and_send, answer_prompt, new_pin, forget_device, clear_notice,
-            speed_test, open_downloads, allow_firewall, set_autostart, get_autostart
+            speed_test, open_downloads, allow_firewall, set_autostart, get_autostart, web_state, web_share, web_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running WaveLink");

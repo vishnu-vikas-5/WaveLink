@@ -28,3 +28,4 @@ button.link { border: 0; background: none; text-decoration: underline; padding: 
 .modal-box .code { font: 600 30px ui-monospace, Consolas, monospace; letter-spacing: 3px; text-align: center; margin: 8px 0; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 input[type=text] { font: 600 20px ui-monospace, Consolas, monospace; letter-spacing: 4px; width: 100%; padding: 6px; border: 2px solid var(--line); border-radius: 8px; }
+.qr svg { width: 220px; height: 220px; display: block; margin: 8px auto; }

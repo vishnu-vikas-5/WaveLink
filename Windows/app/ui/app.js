@@ -33,6 +33,11 @@ async function refresh() {
   $("trusted").innerHTML = state.trusted.map((d) => `
     <li><span class="grow">${esc(d.deviceName)}</span><button class="link" data-forget="${esc(d.fingerprint)}">Forget</button></li>`).join("");
   showPrompt(state.prompt);
+  const web = await invoke("web_state");
+  $("qr").innerHTML = web.qrSvg || "";
+  $("webUrl").textContent = web.url ? "Scan with the iPhone camera. The code works once and for 10 minutes." : "";
+  $("webStop").classList.toggle("hidden", !web.url && web.files.length === 0);
+  $("webFiles").innerHTML = web.files.map((f) => `<li><span class="grow">${esc(f.name)}</span><span class="small">${gb(f.size)}</span></li>`).join("");
 }
 
 function showPrompt(p) {
@@ -50,6 +55,10 @@ function showPrompt(p) {
       <input type="text" id="pinIn" maxlength="6" inputmode="numeric" autocomplete="off">
       <div class="row"><button data-no>Cancel</button><button data-pin>Pair</button></div>`;
     setTimeout(() => $("pinIn") && $("pinIn").focus(), 50);
+  } else if (p.kind === "approveBrowser") {
+    box.innerHTML = `<h2>Allow this browser?</h2><p>A browser on ${esc(p.what)} scanned your QR code and wants to send and receive files.</p>
+      <p class="small">Only allow it if it is your device.</p>
+      <div class="row"><button data-no>Don't allow</button><button data-yes>Allow</button></div>`;
   } else if (p.kind === "acceptOffer") {
     box.innerHTML = `<h2>Receive from ${esc(p.peer)}?</h2>
       <p>${p.files} file(s), ${gb(p.totalBytes)}. Free space here: ${gb(p.freeBytes)}.</p>
@@ -75,6 +84,9 @@ document.addEventListener("click", async (e) => {
     else if (t.id === "noticeOk") await invoke("clear_notice");
     else if (t.id === "openDownloads") await invoke("open_downloads");
     else if (t.id === "fwAllow") await invoke("allow_firewall");
+    else if (t.id === "webShare") await invoke("web_share", { pick: true });
+    else if (t.id === "webQr") await invoke("web_share", { pick: false });
+    else if (t.id === "webStop") await invoke("web_stop");
   } catch (err) {
     $("speedResult").textContent = String(err);
   }

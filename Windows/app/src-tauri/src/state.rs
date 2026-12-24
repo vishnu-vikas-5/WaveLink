@@ -15,6 +15,7 @@ pub enum PromptView {
     ConfirmCode { id: u64, peer: String, code: String },
     EnterPin { id: u64, peer: String },
     AcceptOffer { id: u64, peer: String, files: usize, total_bytes: u64, free_bytes: u64 },
+    ApproveBrowser { id: u64, what: String },
 }
 
 pub enum Answer {
@@ -166,7 +167,10 @@ impl Shared {
 
 pub fn prompt_id(v: &PromptView) -> u64 {
     match v {
-        PromptView::ConfirmCode { id, .. } | PromptView::EnterPin { id, .. } | PromptView::AcceptOffer { id, .. } => *id,
+        PromptView::ConfirmCode { id, .. }
+        | PromptView::EnterPin { id, .. }
+        | PromptView::AcceptOffer { id, .. }
+        | PromptView::ApproveBrowser { id, .. } => *id,
     }
 }
 
