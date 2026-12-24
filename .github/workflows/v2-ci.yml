@@ -52,8 +52,14 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and test (Swift)
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Rust reference CLI for interop tests
+        working-directory: Windows
+        run: cargo build --release -p wavelink-core
+      - name: Build and test (Swift, including Swift <-> Rust transfers over TLS)
         working-directory: macOS
+        env:
+          WAVELINK_RUST_CLI: ${{ github.workspace }}/Windows/target/release/wavelink-cli
         run: |
           swift build
           swift test
