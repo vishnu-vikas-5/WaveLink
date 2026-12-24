@@ -31,6 +31,10 @@ struct SettingsView: View {
                     Toggle("Automatically accept transfers from trusted devices",
                            isOn: $appState.autoAcceptFromTrusted)
                 }
+
+                Section("Network") {
+                    SpeedTestView()
+                }
             }
             .formStyle(.grouped)
 
@@ -44,7 +48,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 420, height: 380)
+        .frame(width: 460, height: 620)
     }
 }
 
