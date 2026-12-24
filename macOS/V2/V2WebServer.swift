@@ -94,12 +94,28 @@ final class V2WebServer: @unchecked Sendable {
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 guard let self = self else { close(c); break }
-                let ct = Thread { self.connection(c); close(c) }
+                let ct = Thread { self.connection(c); V2WebServer.gracefulClose(c) }
                 ct.start()
             }
         }
         t.start()
         return UInt16(bigEndian: got.sin_port)
+    }
+
+    /// Send FIN, then read until the browser closes (or 2 s pass). Closing with unread input makes
+    /// the system send a reset, which can throw away the response the browser has not read yet.
+    static func gracefulClose(_ fd: Int32) {
+        shutdown(fd, SHUT_WR)
+        var tv = timeval(tv_sec: 2, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var buf = [UInt8](repeating: 0, count: 16 * 1024)
+        var left = 4 * 1024 * 1024
+        while left > 0 {
+            let n = buf.withUnsafeMutableBytes { recv(fd, $0.baseAddress!, $0.count, 0) }
+            if n <= 0 { break }
+            left -= n
+        }
+        close(fd)
     }
 
     func stop() {

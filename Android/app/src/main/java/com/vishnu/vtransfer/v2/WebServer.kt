@@ -67,13 +67,31 @@ class WebServer(
         Thread({
             while (!s.isClosed) {
                 val c = try { s.accept() } catch (e: IOException) { break }
-                Thread({ try { connection(c) } catch (_: Exception) {} finally { try { c.close() } catch (_: Exception) {} } }, "wl-web").start()
+                Thread({ try { connection(c) } catch (_: Exception) {} finally { gracefulClose(c) } }, "wl-web").start()
             }
         }, "wl-web-accept").apply { isDaemon = true }.start()
         return s.localPort
     }
 
     fun stop() { try { server?.close() } catch (_: IOException) {} }
+
+    /**
+     * Send FIN, then read until the browser closes (or 2 s pass). Closing with unread input makes
+     * the system send a reset, which can throw away the response the browser has not read yet.
+     */
+    private fun gracefulClose(c: Socket) {
+        try {
+            c.shutdownOutput()
+            c.soTimeout = 2000
+            val b = ByteArray(16 * 1024)
+            var left = 4 * 1024 * 1024
+            val i = c.getInputStream()
+            while (left > 0) { val n = i.read(b); if (n < 0) break; left -= n }
+        } catch (_: Exception) {
+        } finally {
+            try { c.close() } catch (_: Exception) {}
+        }
+    }
 
     fun newToken(lanIp: String): String {
         val now = System.currentTimeMillis()

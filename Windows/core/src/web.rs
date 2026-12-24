@@ -142,14 +142,16 @@ impl WebServer {
         stream.set_read_timeout(Some(Duration::from_secs(60)))?;
         let mut w = stream.try_clone()?;
         let mut r = BufReader::with_capacity(256 * 1024, stream);
-        loop {
+        let result = (|| loop {
             let Some(req) = read_request(&mut r)? else { return Ok(()) };
             let keep = !req.header("connection").eq_ignore_ascii_case("close");
             self.route(req, &mut r, &mut w)?;
             if !keep {
                 return Ok(());
             }
-        }
+        })();
+        graceful_close(&w, &mut r);
+        result
     }
 
     fn route(self: &Arc<Self>, req: Request, r: &mut BufReader<TcpStream>, w: &mut TcpStream) -> std::io::Result<()> {
@@ -605,4 +607,20 @@ fn send_file(w: &mut TcpStream, f: &SharedFile, range: &str) -> std::io::Result<
         left -= n as u64;
     }
     w.flush()
+}
+
+/// Close so the browser gets the whole response: send FIN, then read until the browser closes
+/// (or 2 s pass). Closing a socket that still has unread input makes Windows (and other systems)
+/// send a reset, which can throw away the response the browser has not read yet.
+fn graceful_close(w: &TcpStream, r: &mut BufReader<TcpStream>) {
+    let _ = w.shutdown(std::net::Shutdown::Write);
+    let _ = r.get_ref().set_read_timeout(Some(Duration::from_secs(2)));
+    let mut buf = [0u8; 16 * 1024];
+    let mut left = 4 * 1024 * 1024usize;
+    while left > 0 {
+        match r.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => left = left.saturating_sub(n),
+        }
+    }
 }
