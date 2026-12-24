@@ -7,8 +7,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.vishnu.vtransfer.MainActivity
@@ -89,13 +91,47 @@ class TransferForegroundService : Service() {
         }
     }
 
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
     }
 
+    /** Keep Wi-Fi in its fastest mode and the CPU running while a transfer is active. */
+    @Suppress("DEPRECATION")
+    private fun acquireLocks() {
+        if (wifiLock == null) {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifiLock = wm.createWifiLock(mode, "WaveLink:transfer").apply { setReferenceCounted(false); acquire() }
+        }
+        if (wakeLock == null) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            // Released in onDestroy; the timeout is only a safety net (6 hours).
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WaveLink:transfer").apply {
+                setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L)
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        try { wifiLock?.release() } catch (_: Exception) {}
+        try { wakeLock?.release() } catch (_: Exception) {}
+        wifiLock = null
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        releaseLocks()
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            releaseLocks()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -111,6 +147,7 @@ class TransferForegroundService : Service() {
             .build()
 
         startForeground(NOTIFICATION_ID, notification)
+        acquireLocks()
         return START_STICKY
     }
 

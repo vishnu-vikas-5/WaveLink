@@ -43,6 +43,10 @@ class MainActivity : ComponentActivity() {
                         Screen.HOME -> HomeScreen(onOpenSettings = { screen = Screen.SETTINGS })
                         Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME })
                     }
+                    val vm: com.vishnu.vtransfer.state.AppViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+                    val prompt by vm.v2.prompt.collectAsState()
+                    val notice by vm.v2.notice.collectAsState()
+                    com.vishnu.vtransfer.ui.components.V2Dialogs(prompt, notice, vm.v2::dismissPrompt, vm.v2::clearNotice)
                 }
             }
         }

@@ -18,6 +18,8 @@ import com.vishnu.vtransfer.networking.LocalIPAddress
 import com.vishnu.vtransfer.speedtest.SpeedTest
 import com.vishnu.vtransfer.speedtest.SpeedTestException
 import com.vishnu.vtransfer.speedtest.WifiLinkInfo
+import com.vishnu.vtransfer.v2.android.V2Controller
+import com.vishnu.vtransfer.v2.android.V2Listener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.vishnu.vtransfer.transfer.AndroidTransferManager
@@ -57,10 +59,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
     private val udpBeacon = AndroidUdpBeacon(application)
     private val speedTestReceiver = SpeedTest()
 
+    /** Protocol v2 (TLS, resume, verification). v1 stays available for older apps. */
+    val v2 = V2Controller(
+        application,
+        deviceId = android.provider.Settings.Secure.getString(application.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "android",
+        deviceName = DeviceNameProvider.getDeviceName(application)
+    )
+
     private val _speedTest = MutableStateFlow(SpeedTestUiState())
     val speedTest: StateFlow<SpeedTestUiState> = _speedTest.asStateFlow()
 
     init {
+        v2.listener = object : V2Listener {
+            override fun onV2Progress(id: String, name: String, incoming: Boolean, done: Long, total: Long, bytesPerSec: Double) {
+                viewModelScope.launch {
+                    updateActiveTransfer(TransferItem(id, name, incoming, maxOf(total, 1L), done, TransferState.IN_PROGRESS, bytesPerSec))
+                }
+            }
+            override fun onV2Finished(id: String, name: String, incoming: Boolean, ok: Boolean, message: String?) {
+                viewModelScope.launch {
+                    val prev = _uiState.value.activeTransfers.firstOrNull { it.id == id }
+                    val total = prev?.totalBytes ?: 1L
+                    completeActiveTransfer(TransferItem(id, name, incoming, total, if (ok) total else (prev?.bytesTransferred ?: 0L),
+                        if (ok) TransferState.COMPLETED else TransferState.FAILED, 0.0))
+                }
+            }
+        }
+        v2.start()
         speedTestReceiver.startReceiver { result ->
             _speedTest.value = _speedTest.value.copy(
                 lastReceivedLine = "Last test received by this phone: %.1f MB/s. %s".format(
@@ -147,13 +172,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         val uris = _uiState.value.stagedUris
         if (uris.isEmpty() || device.host == null) return
 
-        transferManager.sendFiles(
-            uris = uris,
-            host = device.host!!,
-            port = device.port ?: 52341,
-            deviceName = device.name
-        )
+        val host = device.host!!
         _uiState.value = _uiState.value.copy(stagedUris = emptyList())
+        viewModelScope.launch(Dispatchers.IO) {
+            // v2 first (encrypted, verified, resumable); fall back to v1 for older apps.
+            val handled = v2.trySendV2(uris, host, device.v2Port, device.name)
+            if (!handled) {
+                transferManager.sendFiles(uris = uris, host = host, port = device.port ?: 52341, deviceName = device.name)
+            }
+        }
     }
 
     // MARK: - Server Listener
@@ -261,6 +288,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
     }
 
     override fun onCleared() {
+        v2.stop()
         speedTestReceiver.stopReceiver()
         super.onCleared()
     }

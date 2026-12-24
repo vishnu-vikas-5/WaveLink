@@ -63,6 +63,25 @@ fun SettingsScreen(
                 }
             }
 
+            // Protocol v2 pairing: show a PIN for another device to type.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pair a device", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Encrypted transfers need a one-time pairing. Tap below, then type the PIN on the other device and check that both show the same code.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(onClick = { viewModel.v2.showPairingPin() }) { Text("Show pairing PIN") }
+                    val trusted = remember(uiState) { viewModel.v2.trustedDevices() }
+                    trusted.forEach { d ->
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(d.deviceName, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.v2.forget(d.fingerprint) }) { Text("Forget") }
+                        }
+                    }
+                }
+            }
+
             // Speed test mode: generated data, no disk read, 30 seconds.
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

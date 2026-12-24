@@ -14,7 +14,9 @@ data class Device(
     val isTrusted: Boolean = false,
     val lastConnectedEpochMs: Long? = null,
     val host: String? = null,
-    val port: Int? = null
+    val port: Int? = null,
+    /** Set when the device advertises protocol v2 (TXT pv=2, p2=port). */
+    val v2Port: Int? = null
 )
 
 object DeviceMocks {

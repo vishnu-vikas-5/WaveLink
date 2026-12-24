@@ -44,7 +44,9 @@ class AndroidNsdManager(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
                 setAttribute("name", deviceName)
                 setAttribute("kind", "android")
-                setAttribute("pv", "1")
+                // v2 alongside v1: old peers ignore these keys (see protocol-v2.md section 1).
+                setAttribute("pv", "2")
+                setAttribute("p2", com.vishnu.vtransfer.v2.android.V2Controller.V2_PORT.toString())
                 setAttribute("id", deviceId)
             }
         }
@@ -164,13 +166,17 @@ class AndroidNsdManager(
                 if (id == deviceId || name.equals(deviceName, ignoreCase = true)) return
 
                 val kind = if (kindStr == "mac") DeviceKind.MAC else DeviceKind.ANDROID
+                val pv = attributes["pv"]?.let { String(it, StandardCharsets.UTF_8).toIntOrNull() } ?: 1
+                val p2 = attributes["p2"]?.let { String(it, StandardCharsets.UTF_8).toIntOrNull() }
                 val device = Device(
                     id = id,
                     name = name,
                     kind = kind,
+                    protocolVersion = pv,
                     status = DeviceStatus.AVAILABLE,
                     host = host,
-                    port = port
+                    port = port,
+                    v2Port = if (pv >= 2) p2 else null
                 )
 
                 deviceMap[id] = device
