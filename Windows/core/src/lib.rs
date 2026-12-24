@@ -23,6 +23,7 @@ pub mod speedtest;
 pub mod storage;
 pub mod tls;
 pub mod trust;
+pub mod web;
 
 pub use error::{Error, Result};
 

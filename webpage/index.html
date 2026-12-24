@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WaveLink</title>
+<style>
+  :root { --ink:#1b1b1b; --paper:#fbfaf7; --muted:#666; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; font:16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--paper);
+    background-image:radial-gradient(#d9d6cf 1px, transparent 1px); background-size:18px 18px; }
+  main { max-width:560px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:28px; } h2 { font-size:18px; margin:0 0 8px; }
+  .card { background:#fff; border:2px solid var(--ink); border-radius:14px 10px 16px 9px / 9px 15px 10px 14px; padding:14px; margin:14px 0; box-shadow:3px 3px 0 var(--ink); }
+  .warn { border-color:#8a5a00; box-shadow:3px 3px 0 #8a5a00; }
+  .muted { color:var(--muted); font-size:14px; }
+  .hidden { display:none !important; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:10px 0; border-bottom:1px dashed #ccc; display:flex; gap:10px; align-items:center; }
+  li:last-child { border-bottom:0; }
+  .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  a.btn, button { font:inherit; display:inline-block; border:2px solid var(--ink); background:#fff; color:var(--ink); border-radius:9px 6px 10px 5px; padding:8px 14px; text-decoration:none; cursor:pointer; }
+  button:disabled { opacity:.45; }
+  .bar { height:10px; border:1.5px solid var(--ink); border-radius:6px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; width:0; background:var(--ink); }
+  video { position:fixed; width:1px; height:1px; opacity:0.01; pointer-events:none; left:0; top:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WaveLink</h1>
+  <p class="muted" id="status">Connecting…</p>
+
+  <section class="card warn">
+    <b>This page is not encrypted on the Wi-Fi.</b>
+    <span class="muted">Anyone on this network could see the files you send or receive here. Use it only on a network you trust, like your home Wi-Fi. WaveLink's apps encrypt their own transfers; this browser page does not.</span>
+  </section>
+
+  <section class="card hidden" id="needQr">
+    <h2>Scan the QR code</h2>
+    <p>Open WaveLink on the computer or Android phone, choose <b>Share with a browser</b>, and scan the QR code with this phone's camera.</p>
+  </section>
+
+  <section class="card hidden" id="waiting">
+    <h2>Waiting for approval</h2>
+    <p>Approve this browser on the other device's screen.</p>
+  </section>
+
+  <section class="card hidden" id="receive">
+    <h2>Files for you</h2>
+    <ul id="files"></ul>
+    <p class="muted" id="noFiles">Nothing shared yet. On the other device, choose files to share.</p>
+    <p class="muted">Tap a file to save it. Safari saves it to Files &gt; Downloads and can resume if the Wi-Fi drops.</p>
+  </section>
+
+  <section class="card hidden" id="send">
+    <h2>Send to <span id="peerName">the other device</span></h2>
+    <p><b>Keep this screen on</b> and turn off Auto-Lock while sending (Settings &gt; Display &amp; Brightness &gt; Auto-Lock &gt; Never). If the phone locks, sending pauses; open this page again and it continues where it stopped.</p>
+    <input type="file" id="pick" multiple>
+    <p><button id="go" disabled>Send</button></p>
+    <ul id="uploads"></ul>
+  </section>
+
+  <section class="card">
+    <p class="muted">iPhone to iPhone is not possible with WaveLink: an iPhone cannot run the page for another iPhone. Send to a computer or Android phone running WaveLink instead.</p>
+  </section>
+</main>
+<video id="awake" playsinline muted loop
+  src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAANLbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAnV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHtbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABmG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAVhzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMAUDxImSABAAVoy4PEyAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABcYAAAXGAAAABhzdHRzAAAAAAAAAAEAAAAKAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAKAAAAAQAAADxzdHN6AAAAAAAAAAAAAAAKAAAChwAAAAsAAAALAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAABRzdGNvAAAAAAAAAAEAAAN7AAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAuttZGF0AAACcwYF//9v3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTMgZGVibG9jaz0xOi0zOi0zIGFuYWx5c2U9MHgxOjB4MTExIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0yLjAwOjAuNzAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xMCBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTQwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMjAAgAAAAAxliIQEs5yYoAA4o4AAAAAHQZo4CWc6gAAAAAdBmlQCWc6gAAAABkGaYBLOdQAAAAZBmoASznUAAAAGQZqgEs51AAAABkGawBLOdQAAAAZBmuASznUAAAAGQZsAEc51AAAABkGbIBDOdQ=="></video>
+<script src="/hash.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const PIECE = 16 * 1024 * 1024;
+let session = sessionStorage.getItem("wl-session");
+
+function show(id, on) { $(id).classList.toggle("hidden", !on); }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function size(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(1) + " MB"; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(method, path, body, extra) {
+  const headers = Object.assign({ "X-WaveLink-Session": session || "" }, extra || {});
+  if (body && !(body instanceof ArrayBuffer)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
+  const r = await fetch(path, { method, headers, body, cache: "no-store" });
+  const text = await r.text();
+  let data = {}; try { data = JSON.parse(text); } catch (_) {}
+  return { status: r.status, data };
+}
+
+async function connect() {
+  const t = new URLSearchParams(location.search).get("t");
+  if (t) history.replaceState(null, "", "/");
+  if (session) {
+    const r = await api("GET", "/api/files");
+    if (r.status === 200) return ready(r.data);
+    session = null; sessionStorage.removeItem("wl-session");
+  }
+  if (!t) { $("status").textContent = "Not connected."; show("needQr", true); return; }
+  const r = await api("POST", "/api/session", { token: t });
+  if (r.status !== 200) { $("status").textContent = r.data.message || "This QR code has expired. Show a new one in WaveLink."; show("needQr", true); return; }
+  show("waiting", true);
+  $("status").textContent = "Waiting for approval…";
+  for (;;) {
+    await sleep(1000);
+    const p = await api("GET", "/api/session/" + encodeURIComponent(r.data.request));
+    if (p.data.state === "approved") { session = p.data.session; sessionStorage.setItem("wl-session", session); break; }
+    if (p.data.state !== "pending") { show("waiting", false); $("status").textContent = "The other device did not allow this browser."; return; }
+  }
+  show("waiting", false);
+  const f = await api("GET", "/api/files");
+  ready(f.data);
+}
+
+function ready(info) {
+  $("status").textContent = "Connected to " + (info.deviceName || "WaveLink") + ".";
+  $("peerName").textContent = info.deviceName || "the other device";
+  show("receive", true); show("send", true);
+  renderFiles(info.files || []);
+  setInterval(async () => { const r = await api("GET", "/api/files"); if (r.status === 200) renderFiles(r.data.files || []); }, 5000);
+}
+
+function renderFiles(files) {
+  show("noFiles", files.length === 0);
+  $("files").innerHTML = files.map((f) => `<li><span class="grow">${esc(f.name)}<br><span class="muted">${size(f.size)}</span></span>
+    <a class="btn" href="/d/${encodeURIComponent(f.id)}/${encodeURIComponent(f.name)}?s=${encodeURIComponent(session)}" download>Save</a></li>`).join("");
+}
+
+// Keep the screen awake: no Wake Lock API on plain HTTP, so play a tiny silent looping video.
+function keepAwake(on) { const v = $("awake"); if (on) v.play().catch(() => {}); else v.pause(); }
+
+$("pick").addEventListener("change", () => { $("go").disabled = $("pick").files.length === 0; });
+$("go").addEventListener("click", async () => {
+  const files = Array.from($("pick").files);
+  $("go").disabled = true;
+  keepAwake(true);
+  for (const f of files) await uploadWithRetry(f);
+  keepAwake(false);
+  $("go").disabled = false;
+});
+
+function row(f) {
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="grow">${esc(f.name)}<br><span class="muted" data-t>Starting…</span><div class="bar"><div></div></div></span>`;
+  $("uploads").appendChild(li);
+  return { text: li.querySelector("[data-t]"), bar: li.querySelector(".bar > div") };
+}
+
+async function uploadWithRetry(f) {
+  const ui = row(f);
+  for (let attempt = 0; attempt < 1000; attempt++) {
+    try { await upload(f, ui); return; }
+    catch (e) {
+      if (e && e.fatal) { ui.text.textContent = e.message; return; }
+      ui.text.textContent = "Connection lost. Retrying… keep this page open.";
+      await sleep(Math.min(10000, 1000 * (attempt + 1)));
+    }
+  }
+}
+
+async function readPiece(f, off, len) { return await f.slice(off, off + len).arrayBuffer(); }
+
+async function upload(f, ui) {
+  const start = await api("POST", "/api/upload", { name: f.name, size: f.size, lastModified: f.lastModified || 0 });
+  if (start.status === 507 || start.status === 403 || start.status === 400) { const e = new Error(start.data.message || "Refused."); e.fatal = true; throw e; }
+  if (start.status !== 200) throw new Error("start failed");
+  const id = start.data.id;
+  let off = start.data.received;
+  const hasher = new WLHash.Sha256();
+  // Resuming: hash what the other side already has, straight from the file here.
+  for (let p = 0; p < off; p += PIECE) {
+    ui.text.textContent = `Checking what was already sent… ${size(p)}`;
+    hasher.update(new Uint8Array(await readPiece(f, p, Math.min(PIECE, off - p))));
+  }
+  const t0 = Date.now(), base = off;
+  let next = off < f.size ? readPiece(f, off, Math.min(PIECE, f.size - off)) : null;
+  while (off < f.size) {
+    const buf = await next;
+    const len = buf.byteLength;
+    next = off + len < f.size ? readPiece(f, off + len, Math.min(PIECE, f.size - off - len)) : null; // read ahead
+    const bytes = new Uint8Array(buf);
+    const crc = WLHash.crc32c(bytes);
+    const r = await api("PUT", `/api/upload/${id}?offset=${off}`, buf, { "Content-Type": "application/octet-stream", "X-Chunk-CRC32C": String(crc) });
+    if (r.status === 409) throw new Error("out of step"); // restart from what the other side has
+    if (r.status === 507) { const e = new Error(r.data.message || "The other device is out of space."); e.fatal = true; throw e; }
+    if (r.status !== 200) throw new Error("piece failed");
+    hasher.update(bytes);
+    off += len;
+    const secs = (Date.now() - t0) / 1000;
+    ui.bar.style.width = (100 * off / f.size).toFixed(1) + "%";
+    ui.text.textContent = `${size(off)} of ${size(f.size)} · ${secs > 0 ? ((off - base) / 1e6 / secs).toFixed(1) : "0"} MB/s`;
+  }
+  ui.text.textContent = "Checking the whole file…";
+  const fin = await api("POST", `/api/upload/${id}/finish`, { sha256: hasher.hex() });
+  if (fin.status === 200 && fin.data.ok) { ui.bar.style.width = "100%"; ui.text.textContent = "Sent and verified."; return; }
+  const e = new Error(fin.data.message || "The file did not arrive intact. Send it again."); e.fatal = true; throw e;
+}
+
+connect().catch(() => { $("status").textContent = "Could not reach WaveLink. Check that both devices are on the same Wi-Fi."; });
+</script>
+</body>
+</html>
