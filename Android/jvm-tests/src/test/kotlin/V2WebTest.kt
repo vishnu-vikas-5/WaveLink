@@ -1,0 +1,105 @@
+import com.vishnu.vtransfer.v2.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.net.Socket
+import java.security.MessageDigest
+
+/** The Android browser-page server, same scenarios as Windows/core/tests/web.rs. */
+class V2WebTest {
+    class Resp(val code: Int, val headers: String, val body: ByteArray) { val json get() = try { JSONObject(String(body)) } catch (e: Exception) { JSONObject() } }
+
+    private fun http(port: Int, method: String, path: String, headers: Map<String, String> = emptyMap(), body: ByteArray = ByteArray(0)): Resp {
+        Socket("127.0.0.1", port).use { s ->
+            val sb = StringBuilder("$method $path HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: ${body.size}\r\n")
+            headers.forEach { (k, v) -> sb.append("$k: $v\r\n") }
+            sb.append("\r\n")
+            s.getOutputStream().write(sb.toString().toByteArray()); s.getOutputStream().write(body); s.getOutputStream().flush()
+            val all = s.getInputStream().readBytes()
+            var split = 0
+            while (!(all[split] == '\r'.code.toByte() && all[split + 1] == '\n'.code.toByte() && all[split + 2] == '\r'.code.toByte() && all[split + 3] == '\n'.code.toByte())) split++
+            val head = String(all, 0, split)
+            return Resp(head.substring(9, 12).toInt(), head, all.copyOfRange(split + 4, all.size))
+        }
+    }
+
+    private fun server(dir: File, allow: Boolean): Pair<WebServer, Int> {
+        val page = File(System.getProperty("wavelink.webpage"))
+        val srv = WebServer("Test Phone", dir, object : WebHooks { override fun approveBrowser(what: String) = allow }, { File(page, it).readBytes() })
+        return srv to srv.start(0, bindAll = false)
+    }
+
+    private fun session(srv: WebServer, port: Int): String {
+        val token = srv.newToken("127.0.0.1").substringAfter("t=")
+        val r = http(port, "POST", "/api/session", mapOf("User-Agent" to "iPhone Safari"), JSONObject().put("token", token).toString().toByteArray())
+        assertEquals(200, r.code)
+        assertEquals(403, http(port, "POST", "/api/session", body = JSONObject().put("token", token).toString().toByteArray()).code)
+        val req = r.json.getString("request")
+        repeat(100) {
+            val p = http(port, "GET", "/api/session/$req").json
+            if (p.getString("state") == "approved") return p.getString("session")
+            if (p.getString("state") == "denied") return ""
+            Thread.sleep(20)
+        }
+        fail("no answer"); return ""
+    }
+
+    @Test fun approvalAndPage() {
+        val (srv, port) = server(tmp(), true)
+        assertEquals(200, http(port, "GET", "/").code)
+        assertEquals(401, http(port, "GET", "/api/files").code)
+        val s = session(srv, port)
+        assertEquals(200, http(port, "GET", "/api/files", mapOf("X-WaveLink-Session" to s)).code)
+        srv.stopSharing()
+        assertEquals(401, http(port, "GET", "/api/files", mapOf("X-WaveLink-Session" to s)).code)
+        val (srv2, port2) = server(tmp(), false)
+        assertEquals("", session(srv2, port2))
+    }
+
+    @Test fun rangedDownloads() {
+        val dir = tmp()
+        val f = File(dir, "clip.bin"); val data = ByteArray(300_000) { (it % 251).toByte() }; f.writeBytes(data)
+        val (srv, port) = server(File(dir, "in"), true)
+        srv.share(listOf(f))
+        val s = session(srv, port)
+        val id = http(port, "GET", "/api/files", mapOf("X-WaveLink-Session" to s)).json.getJSONArray("files").getJSONObject(0).getString("id")
+        val path = "/d/$id/clip.bin?s=$s"
+        val full = http(port, "GET", path)
+        assertEquals(200, full.code); assertArrayEquals(data, full.body)
+        assertTrue(full.headers.contains("Accept-Ranges: bytes")); assertTrue(full.headers.contains("Content-Disposition: attachment"))
+        val r = http(port, "GET", path, mapOf("Range" to "bytes=100-199"))
+        assertEquals(206, r.code); assertArrayEquals(data.copyOfRange(100, 200), r.body)
+        assertTrue(r.headers.contains("Content-Range: bytes 100-199/300000"))
+        assertArrayEquals(data.copyOfRange(299_995, 300_000), http(port, "GET", path, mapOf("Range" to "bytes=-5")).body)
+        assertEquals(416, http(port, "GET", path, mapOf("Range" to "bytes=300000-")).code)
+    }
+
+    @Test fun uploadsResumeAndVerify() {
+        val dir = tmp()
+        val (srv, port) = server(dir, true)
+        val s = session(srv, port)
+        val data = ByteArray(5_000_000) { ((it * 2654435761L) ushr 24).toByte() }
+        val meta = JSONObject().put("name", "../clip.mov").put("size", data.size).put("lastModified", 1234).toString().toByteArray()
+        val h = mapOf("X-WaveLink-Session" to s)
+        val id = http(port, "POST", "/api/upload", h, meta).json.getString("id")
+        val p = 2_000_000
+        val piece = data.copyOfRange(0, p)
+        val crc = Crc32c.compute(piece).toLong() and 0xFFFFFFFFL
+        assertEquals(422, http(port, "PUT", "/api/upload/$id?offset=0", h + ("X-Chunk-CRC32C" to (crc xor 1).toString()), piece).code)
+        assertEquals(200, http(port, "PUT", "/api/upload/$id?offset=0", h + ("X-Chunk-CRC32C" to crc.toString()), piece).code)
+        assertEquals(409, http(port, "PUT", "/api/upload/$id?offset=0", h + ("X-Chunk-CRC32C" to crc.toString()), piece).code)
+        // App restart: a new server on the same folder resumes from the saved progress.
+        srv.stop()
+        val (srv2, port2) = server(dir, true)
+        val s2 = session(srv2, port2)
+        val h2 = mapOf("X-WaveLink-Session" to s2)
+        assertEquals(p, http(port2, "POST", "/api/upload", h2, meta).json.getInt("received"))
+        val rest = data.copyOfRange(p, data.size)
+        assertEquals(200, http(port2, "PUT", "/api/upload/$id?offset=$p", h2 + ("X-Chunk-CRC32C" to (Crc32c.compute(rest).toLong() and 0xFFFFFFFFL).toString()), rest).code)
+        val sha = Wire.hex(MessageDigest.getInstance("SHA-256").digest(data))
+        assertTrue(http(port2, "POST", "/api/upload/$id/finish", h2, JSONObject().put("sha256", sha).toString().toByteArray()).json.getBoolean("ok"))
+        assertArrayEquals(data, File(dir, "clip.mov").readBytes())
+        assertEquals(listOf("clip.mov"), dir.list()!!.toList())
+    }
+}

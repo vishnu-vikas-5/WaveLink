@@ -31,6 +31,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 tasks.test {
     useJUnit()
     systemProperty("wavelink.vectors", file("../../protocol/test-vectors").absolutePath)
+    systemProperty("wavelink.webpage", file("../../webpage").absolutePath)
     systemProperty("wavelink.rustcli", file("../../Windows/target/release/wavelink-cli").absolutePath)
     maxHeapSize = "2g"
     testLogging { events("passed", "failed"); showStandardStreams = true }
