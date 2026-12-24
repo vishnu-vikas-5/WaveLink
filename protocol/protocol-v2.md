@@ -115,7 +115,7 @@ length over the maximum. Vectors: `test-vectors/frames.json`.
 | `0x04` | OFFER | JSON (below) | sender to receiver |
 | `0x05` | OFFER_RESP | JSON (below) | receiver to sender |
 | `0x07` | DATA | binary (below) | sender to receiver |
-| `0x08` | ACK | JSON `{file, durable}` | receiver to sender |
+| `0x08` | ACK | JSON `{file, durable, conn}` | receiver to sender |
 | `0x09` | NACK | JSON `{file, offset, length, reason}` | receiver to sender |
 | `0x0A` | FILE_END | JSON `{file, sha256}` | sender to receiver |
 | `0x0B` | FILE_RESULT | JSON `{file, ok, missing?, reason?}` | receiver to sender |
@@ -130,11 +130,19 @@ Unknown types: answer `ERROR {"code":"protocol"}` and close.
 
 ### HELLO
 
+The sender (the side that connected) sends HELLO first; the receiver answers
+with its own HELLO, adding `"paired": true` when it already trusts the
+sender's fingerprint.
+
 ```json
 {"deviceId":"…","deviceName":"…","deviceType":"mac|android|windows",
  "protocolVersion":2,"capabilities":["resume","parallel"],
- "maxChunk":4194304,"maxConnections":4}
+ "maxChunk":4194304,"maxConnections":4,"paired":false}
 ```
+
+The sender pairs (section 4) unless the receiver said `paired: true` **and**
+the sender also trusts the receiver's fingerprint. A receiver accepts
+`PAIR_REQ` even from a device it already trusts.
 
 ### OFFER and OFFER_RESP
 
@@ -196,8 +204,8 @@ bug or a memory/disk fault; it is still caught.
   `F_FULLFSYNC` is not required, `fsync` level), then saves the range map
   (section 6), then sends `ACK {"file":0,"durable":N}` where `N` is the
   number of bytes of that file now safely on disk.
-- The sender keeps at most **64 MiB** sent but not yet covered by an ACK, per
-  connection. Acks are cumulative per file, never per chunk, so round-trip
+- The sender keeps at most **64 MiB** of DATA payload sent on a connection
+  but not yet covered by that connection's latest `conn` value. Acks are cumulative per file, never per chunk, so round-trip
   time does not limit speed.
 
 ### End of a file

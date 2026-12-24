@@ -32,3 +32,6 @@ npm-debug.log
 Android/jvm-tests/build/
 Android/jvm-tests/.gradle/
 Android/jvm-tests/.kotlin/
+
+# Rust build output
+Windows/target/

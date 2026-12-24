@@ -1,0 +1,32 @@
+[package]
+name = "wavelink-core"
+version = "0.2.0"
+edition = "2021"
+description = "WaveLink protocol v2 reference implementation (TLS transfers, resume, speed test, browser page server)"
+license = "MIT"
+
+[lib]
+name = "wavelink_core"
+
+[[bin]]
+name = "wavelink-cli"
+path = "src/bin/wavelink-cli.rs"
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+rustls-pemfile = "2"
+sha2 = "0.10"
+crc32c = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+hex = "0.4"
+rand = "0.8"
+rand_chacha = "0.3"
+fs4 = "0.13"
+crossbeam-channel = "0.5"
+thiserror = "1"
+
+[dev-dependencies]
+tempfile = "3"
