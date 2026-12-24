@@ -47,6 +47,9 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
+      - name: Build release APK (minified, as the Release workflow does)
+        working-directory: Android
+        run: ./gradlew assembleRelease --stacktrace
 
   mac-app:
     runs-on: macos-latest
@@ -65,3 +68,6 @@ jobs:
         run: |
           swift build
           swift test
+      - name: Universal release build (as the Release workflow does)
+        working-directory: macOS
+        run: swift build -c release --arch arm64 --arch x86_64

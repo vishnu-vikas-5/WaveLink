@@ -1,0 +1,102 @@
+# Builds WaveLink for Mac, Windows and Android and attaches the files to a DRAFT GitHub Release.
+# Nothing is published until the repository owner opens the draft on GitHub and presses Publish.
+# The download page in /site links to .../releases/latest/download/<file name below>, so keep the
+# names stable: WaveLink-macOS.dmg, WaveLink-Windows-setup.exe, WaveLink-Android.apk.
+#
+# Start it by pushing a tag like v2.0.0, or from the Actions tab (Run workflow) with a tag name.
+# No secrets are needed: the Mac app is ad-hoc signed (not notarized), the Android APK is signed
+# with a throwaway debug key made on the runner, and the Windows installer is unsigned.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag for the draft release, for example v2.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a universal app (Apple silicon and Intel)
+        working-directory: macOS
+        run: swift build -c release --arch arm64 --arch x86_64
+      - name: Bundle WaveLink.app and the DMG
+        run: |
+          set -euo pipefail
+          BIN=$(cd macOS && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Wavelink
+          APP=out/WaveLink.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp "$BIN" "$APP/Contents/MacOS/Wavelink"
+          cp macOS/Info.plist "$APP/Contents/Info.plist"
+          cp macOS/Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+          chmod +x "$APP/Contents/MacOS/Wavelink"
+          codesign --force --deep --sign - "$APP"
+          hdiutil create -volname "WaveLink" -srcfolder "$APP" -ov -format UDZO out/WaveLink-macOS.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: out/WaveLink-macOS.dmg }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Core tests on Windows
+        working-directory: Windows
+        run: cargo test --release -p wavelink-core
+      - name: Build installer
+        working-directory: Windows/app
+        run: npx --yes @tauri-apps/cli@2 build
+      - name: Rename the installer
+        shell: bash
+        run: |
+          mkdir -p out
+          cp Windows/target/release/bundle/nsis/*-setup.exe out/WaveLink-Windows-setup.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/WaveLink-Windows-setup.exe }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the APK
+        working-directory: Android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Rename the APK
+        run: |
+          mkdir -p out
+          cp Android/app/build/outputs/apk/release/app-release.apk out/WaveLink-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out/WaveLink-Android.apk }
+
+  draft-release:
+    needs: [mac, windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Create the draft release with the three files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -l files
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "WaveLink $TAG" \
+            --notes "Built by the Release workflow. The Windows app has not been tested on a real PC yet. The Mac app is not notarized (right-click, Open). The Android APK is signed with a throwaway key, so it may not install over an earlier WaveLink: uninstall the old app first. See TESTING.md for what was tested."
