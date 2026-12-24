@@ -82,6 +82,66 @@ public final class V2Controller: ObservableObject {
         }
     }
 
+    // MARK: - Browser page (iPhone or any browser), port 52345, plain HTTP
+
+    @Published public private(set) var webShared: [String] = []
+    private var web: V2WebServer?
+    private let webHooks = WebHooks()
+
+    final class WebHooks: V2WebHooks {
+        weak var controller: V2Controller?
+        func approveBrowser(_ what: String) -> Bool {
+            V2Controller.ask(title: "Let a browser connect?",
+                             text: "A \(what) scanned your WaveLink code and wants to see the files you shared and send files to this Mac. Only allow it if that is you or someone you trust.",
+                             yes: "Allow", no: "Don't Allow")
+        }
+        func onUploadProgress(name: String, received: UInt64, total: UInt64) {
+            Task { @MainActor in
+                MacTransferManager.shared.serverDidProgressTransfer(transferId: "web-\(name)", fileName: name, bytesTransferred: Int64(received), totalBytes: Int64(total), speed: 0)
+            }
+        }
+        func onUploadSaved(_ url: URL) {
+            Task { @MainActor in
+                MacTransferManager.shared.serverDidCompleteTransfer(transferId: "web-\(url.lastPathComponent)", fileName: url.lastPathComponent, filePath: url.path, totalBytes: 0)
+            }
+        }
+        func onProblem(_ message: String) { Task { @MainActor in self.controller?.notice = message } }
+    }
+
+    private func startWeb() -> V2WebServer? {
+        if let w = web { return w }
+        webHooks.controller = self
+        let w = V2WebServer(deviceName: deviceName, dir: downloads, hooks: webHooks)
+        do {
+            try w.start()
+            web = w
+            return w
+        } catch {
+            notice = "WaveLink could not start the browser page. Another app may be using port \(V2WebServer.port)."
+            return nil
+        }
+    }
+
+    /// A new one-time link for the QR code (10 minutes, one browser), or nil if the page could not start.
+    public func newBrowserLink() -> String? {
+        guard let ip = LocalIPAddress.getLocalIP(), let w = startWeb() else {
+            if LocalIPAddress.getLocalIP() == nil { notice = "This Mac is not on a Wi-Fi or local network." }
+            return nil
+        }
+        return w.newToken(lanIP: ip)
+    }
+
+    public func shareWithBrowser(_ urls: [URL]) {
+        guard let w = startWeb() else { return }
+        w.share(urls)
+        webShared = w.shared.map(\.name)
+    }
+
+    public func stopBrowserSharing() {
+        web?.stopSharing()
+        webShared = []
+    }
+
     public func forget(_ d: V2TrustStore.Device) { core.trust.remove(fingerprint: d.fingerprint); trusted = core.trust.all }
     func refreshTrusted() { trusted = core.trust.all }
 

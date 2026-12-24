@@ -56,6 +56,8 @@ jobs:
       - name: Build Rust reference CLI for interop tests
         working-directory: Windows
         run: cargo build --release -p wavelink-core
+      - name: Check the embedded browser page matches /webpage
+        run: python3 tools/embed_webpage.py --check
       - name: Build and test (Swift, including Swift <-> Rust transfers over TLS)
         working-directory: macOS
         env:

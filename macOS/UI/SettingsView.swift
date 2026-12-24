@@ -36,6 +36,10 @@ struct SettingsView: View {
                     V2PairingView()
                 }
 
+                Section("Share with an iPhone or any browser") {
+                    V2BrowserShareView()
+                }
+
                 Section("Network") {
                     SpeedTestView()
                 }
@@ -52,7 +56,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 480, height: 720)
+        .frame(width: 480, height: 780)
     }
 }
 
