@@ -229,6 +229,11 @@ public final class V2Controller: ObservableObject {
     /// Call from a background thread.
     nonisolated func trySendV2(urls: [URL], host: String, progress: @escaping (UInt64, UInt64) -> Void) -> Result<Bool, Error> {
         guard let identity = core.identity else { return .success(false) }
+        if WiFiLinkInfo.current().band == "2.4 GHz" {
+            Task { @MainActor in
+                V2Controller.shared.notice = "This Mac is on 2.4 GHz Wi-Fi, which is usually too slow for big files. Switch to a 5 GHz network if you can."
+            }
+        }
         let me = core.me
         let trust = core.trust
         guard let port = V1Probe.probe(host: host, me: me) else { return .success(false) }

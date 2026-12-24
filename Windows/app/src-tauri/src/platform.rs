@@ -11,6 +11,26 @@ pub fn keep_awake(on: bool) {
 #[cfg(not(windows))]
 pub fn keep_awake(_on: bool) {}
 
+/// The Wi-Fi band from `netsh wlan show interfaces` ("2.4 GHz", "5 GHz", "6 GHz"), if Windows reports it.
+/// Windows 10 1903+ prints a "Band" line in the system language; only the value is parsed.
+#[cfg(windows)]
+pub fn wifi_band() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("netsh").args(["wlan", "show", "interfaces"]).creation_flags(CREATE_NO_WINDOW).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let v = line.split(':').nth(1).map(str::trim).unwrap_or("");
+        for band in ["2.4 GHz", "5 GHz", "6 GHz"] {
+            if v == band { return Some(band.to_string()); }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn wifi_band() -> Option<String> { None }
+
 /// Adds "Send with WaveLink" to the Explorer right-click menu for files (current user only).
 #[cfg(windows)]
 pub fn register_context_menu() -> std::io::Result<()> {

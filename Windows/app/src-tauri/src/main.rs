@@ -213,6 +213,9 @@ fn send_paths(core: &AppCore, paths: Vec<PathBuf>, peer: discovery::Peer) {
     let trust = Arc::clone(&core.trust);
     let (device_id, device_name) = (core.device_id.clone(), core.device_name.clone());
     std::thread::spawn(move || {
+        if platform::wifi_band().as_deref() == Some("2.4 GHz") {
+            shared.set_notice("This PC is on 2.4 GHz Wi-Fi, which is usually too slow for big files. Switch to a 5 GHz network if you can.");
+        }
         let v2_port = match peer.v2_port {
             Some(p) => p,
             None => {

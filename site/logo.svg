@@ -1,0 +1,68 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Pencil / Chalk texture filter -->
+    <filter id="chalkTexture" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="4" result="noise" />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.5" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+
+    <pattern id="darkChalkBg" width="200" height="200" patternUnits="userSpaceOnUse">
+      <rect width="200" height="200" fill="#121214"/>
+      <circle cx="50" cy="50" r="1.5" fill="#1E1E22"/>
+      <circle cx="150" cy="150" r="1.5" fill="#1E1E22"/>
+    </pattern>
+  </defs>
+
+  <!-- Dark Rounded App Icon Container -->
+  <rect width="1024" height="1024" rx="224" fill="url(#darkChalkBg)"/>
+  <rect width="1024" height="1024" rx="224" fill="none" stroke="#2A2A30" stroke-width="4"/>
+
+  <g filter="url(#chalkTexture)">
+    
+    <!-- Outer Circular Line Frame (broken top and bottom for Wi-Fi arcs) -->
+    <!-- Top left arc -->
+    <path d="M 215,380 A 380,380 0 0,1 360,185" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+    <!-- Top right arc -->
+    <path d="M 664,185 A 380,380 0 0,1 809,380" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+    <!-- Bottom right arc -->
+    <path d="M 809,644 A 380,380 0 0,1 664,839" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+    <!-- Bottom left arc -->
+    <path d="M 360,839 A 380,380 0 0,1 215,644" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+
+    <!-- Top Wi-Fi Signal Arcs (3 concentric white arcs) -->
+    <path d="M 460,280 A 70,70 0 0,1 564,280" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 430,240 A 110,110 0 0,1 594,240" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 400,200 A 150,150 0 0,1 624,200" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+
+    <!-- Bottom Wi-Fi Signal Arcs (3 concentric white arcs) -->
+    <path d="M 460,744 A 70,70 0 0,0 564,744" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 430,784 A 110,110 0 0,0 594,784" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 400,824 A 150,150 0 0,0 624,824" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+
+    <!-- Left Device: Smartphone Outline -->
+    <rect x="180" y="340" width="160" height="320" rx="36" fill="#121214" stroke="#FFFFFF" stroke-width="14"/>
+    <!-- Camera hole punch -->
+    <circle cx="260" cy="370" r="8" fill="#FFFFFF"/>
+
+    <!-- Right Device: Laptop Outline -->
+    <!-- Screen frame -->
+    <rect x="580" y="380" width="260" height="190" rx="20" fill="#121214" stroke="#FFFFFF" stroke-width="14"/>
+    <!-- Laptop base & trackpad notch -->
+    <path d="M 540,580 L 880,580 C 895,580 905,592 905,605 C 905,615 895,620 880,620 L 540,620 C 525,620 515,615 515,605 C 515,592 525,580 540,580 Z"
+          fill="#121214" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+    <rect x="670" y="588" width="80" height="12" rx="4" fill="#FFFFFF"/>
+
+    <!-- Fluid White Wave Ribbon Connecting Phone Screen to Laptop Screen -->
+    <path d="M 230,500 
+             C 320,560 380,430 520,500 
+             C 570,525 610,480 650,470
+             C 610,510 560,560 520,530
+             C 380,460 320,590 230,530 Z"
+          fill="#FFFFFF" opacity="0.95"/>
+    
+    <!-- Fine inner pencil sketch line inside ribbon -->
+    <path d="M 230,515 C 320,575 380,445 520,515 C 570,540 610,495 650,485"
+          fill="none" stroke="#121214" stroke-width="3" opacity="0.7"/>
+
+  </g>
+</svg>
