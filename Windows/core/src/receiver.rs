@@ -247,9 +247,10 @@ impl Receiver {
         self.hooks.on_busy(false);
         match &result {
             Ok(()) => c.close(),
-            Err(Error::NoSpace { needed, free }) => {
-                self.hooks.on_problem(&offer.transfer_id, &no_space_message(*needed, *free));
-                c.send_error("no_space", "receiver ran out of space");
+            Err(Error::NoSpace { .. }) => {
+                let msg = "The receiving device ran out of space during the transfer. Free up space and send again; it will continue where it stopped.";
+                self.hooks.on_problem(&offer.transfer_id, msg);
+                c.send_error("no_space", msg);
             }
             Err(_) => {}
         }

@@ -11,7 +11,7 @@ use crate::{Error, Result, DEFAULT_CHUNK, MAX_CHUNK, MIN_CHUNK, SEND_WINDOW};
 use crossbeam_channel::bounded;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -180,7 +180,7 @@ enum Event {
 fn on_frame(
     f: Frame,
     file: u32,
-    resend: &mut VecDeque<(u64, u64)>,
+    resend: &mut BTreeMap<u64, u64>,
     st: &mut SendStats,
     w: &mut Window,
     hooks: &dyn SenderHooks,
@@ -199,7 +199,7 @@ fn on_frame(
             let n: Nack = serde_json::from_slice(&f.payload)?;
             st.nacks += 1;
             if n.file == file {
-                resend.push_back((n.offset, n.length));
+                resend.insert(n.offset, n.length);
             }
             // A NACKed chunk was never written; it will not be acked, so free its window space.
             w.acked_conn += n.length;
@@ -209,9 +209,6 @@ fn on_frame(
         t::PONG => {}
         t::ERROR => {
             let e: ErrorMsg = serde_json::from_slice(&f.payload)?;
-            if e.code == "no_space" {
-                return Err(Error::NoSpace { needed: 0, free: 0 });
-            }
             return Err(Error::Refused { code: e.code, message: e.message });
         }
         t::CANCEL => return Err(Error::Cancelled),
@@ -279,7 +276,7 @@ fn send_file(
     }
     drop(hash_tx);
 
-    let mut resend: VecDeque<(u64, u64)> = VecDeque::new();
+    let mut resend: BTreeMap<u64, u64> = BTreeMap::new();
     let mut corrupted_once = false;
     let mut last_ping = Instant::now();
 
@@ -319,7 +316,7 @@ fn send_file(
         while let Some(f) = c.try_recv()? {
             on_frame(f, file, &mut resend, st, w, hooks, c)?;
         }
-        while let Some((roff, rlen)) = resend.pop_front() {
+        while let Some((roff, rlen)) = resend.pop_first() {
             let mut buf = vec![0u8; rlen as usize];
             src.read_exact_at(roff, &mut buf)?;
             st.resent_chunks += 1;
@@ -347,7 +344,7 @@ fn send_file(
         }
     };
     loop {
-        while let Some((roff, rlen)) = resend.pop_front() {
+        while let Some((roff, rlen)) = resend.pop_first() {
             let mut buf = vec![0u8; rlen as usize];
             src.read_exact_at(roff, &mut buf)?;
             st.resent_chunks += 1;
@@ -370,7 +367,7 @@ fn send_file(
             let mut off = r[0];
             while off < r[1] {
                 let len = (r[1] - off).min(cs as u64);
-                resend.push_back((off, len));
+                resend.insert(off, len);
                 off += len;
             }
         }

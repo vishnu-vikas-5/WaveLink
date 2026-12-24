@@ -8,7 +8,7 @@ pub enum Error {
     Tls(#[from] rustls::Error),
     #[error("protocol error: {0}")]
     Protocol(String),
-    #[error("the other device refused: {code}")]
+    #[error("the other device refused ({code}): {message}")]
     Refused { code: String, message: String },
     #[error("not enough free space: {needed} bytes needed, {free} free")]
     NoSpace { needed: u64, free: u64 },

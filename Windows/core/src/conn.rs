@@ -77,6 +77,10 @@ impl Conn {
             }
         })?;
         let mut c = Conn { tls, sock, rx, plain: Vec::new(), start: 0, eof: false, peer_fp, bytes_out: 0 };
+        // The handshake may have read application data that came in the same packets
+        // (for example the peer's HELLO right after its Finished). Pick it up now.
+        c.tls.process_new_packets()?;
+        c.drain_plain()?;
         c.flush_tls()?;
         Ok(c)
     }

@@ -163,12 +163,19 @@ impl PartFile {
             crc: self.map.crc_b64(),
         };
         let tmp = self.map_path.with_extension("map.tmp");
-        {
+        let write = || -> std::io::Result<()> {
             let mut f = File::create(&tmp)?;
-            f.write_all(&serde_json::to_vec(&mf)?)?;
+            f.write_all(&serde_json::to_vec(&mf).map_err(std::io::Error::other)?)?;
             f.sync_all()?;
+            fs::rename(&tmp, &self.map_path)
+        };
+        if let Err(e) = write() {
+            let _ = fs::remove_file(&tmp);
+            if e.raw_os_error() == Some(28) || e.kind() == std::io::ErrorKind::StorageFull {
+                return Err(Error::NoSpace { needed: 0, free: free_space(&self.dir) });
+            }
+            return Err(e.into());
         }
-        fs::rename(&tmp, &self.map_path)?;
         Ok(())
     }
 
