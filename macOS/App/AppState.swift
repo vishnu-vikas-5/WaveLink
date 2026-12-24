@@ -33,6 +33,7 @@ public final class AppState: ObservableObject {
         BonjourDiscoveryManager.shared.startAdvertising(port: 52341)
         BonjourDiscoveryManager.shared.startDiscovery()
         MacTransferServer.shared.start(port: 52341)
+        V2Controller.shared.start()
         speedTestReceiver.startReceiver { [weak self] result in
             self?.lastSpeedTestReceived = result
         }

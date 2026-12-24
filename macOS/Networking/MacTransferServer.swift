@@ -41,7 +41,9 @@ public final class MacTransferServer {
             parameters.includePeerToPeer = true
 
             let newListener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port) ?? .any)
-            newListener.service = NWListener.Service(name: deviceName, type: "_vtransfer._tcp")
+            // TXT pv=2/p2 tells v2 senders where the encrypted v2 port is; v1 peers ignore it.
+            let txt = NWTXTRecord(["name": deviceName, "kind": "mac", "pv": "2", "p2": String(V2Controller.v2Port), "id": deviceId])
+            newListener.service = NWListener.Service(name: deviceName, type: "_vtransfer._tcp", txtRecord: txt.data)
 
             newListener.stateUpdateHandler = { state in
                 switch state {
@@ -146,6 +148,15 @@ public final class MacTransferServer {
         let connId = ObjectIdentifier(connection)
 
         switch header.messageType {
+        case .hello:
+            // Version negotiation (protocol-v2.md section 2): v1 frame, says where v2 is.
+            let reply: [String: Any] = ["deviceId": deviceId, "deviceName": deviceName, "deviceType": "mac",
+                                        "protocolVersion": 2, "capabilities": ["file-transfer", "resume"],
+                                        "v2Port": Int(V2Controller.v2Port)]
+            if let body = try? JSONSerialization.data(withJSONObject: reply) {
+                sendFrame(Frame(messageType: .hello, payload: body), on: connection)
+            }
+
         case .transferReq:
             if let req = try? decoder.decode(TransferRequestPayload.self, from: payload) {
                 let resp = TransferResponsePayload(transferId: req.transferId, accepted: true)

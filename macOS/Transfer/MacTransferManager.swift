@@ -17,6 +17,8 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
     public weak var delegate: MacTransferManagerDelegate?
 
     private let client = MacTransferClient()
+    /// Hosts currently being sent to over v1 after v2 negotiation said "v1 only".
+    private var v2Attempted = Set<String>()
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
@@ -111,6 +113,47 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
         let scannedItems = DirectoryScanner.scan(urls: urls)
         guard !scannedItems.isEmpty else {
             onFailure("No valid files to send")
+            return
+        }
+
+        // Protocol v2 first (encrypted, verified, resumable) for plain files; folders and old
+        // peers use v1 below. trySendV2 blocks, so it runs off the main thread.
+        let plainFiles = urls.allSatisfy { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+        if plainFiles && !v2Attempted.contains(host) {
+            let v2Id = "v2_\(Int(Date().timeIntervalSince1970))"
+            let v2Name = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files"
+            let v2Total = scannedItems.reduce(Int64(0)) { $0 + $1.totalSizeBytes }
+            let v2Start = Date()
+            let v2 = V2Controller.shared
+            DispatchQueue.global(qos: .userInitiated).async {
+                let outcome = v2.trySendV2(urls: urls, host: host) { durable, total in
+                    Task { @MainActor in
+                        let el = Date().timeIntervalSince(v2Start)
+                        onProgress(TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
+                                                totalBytes: max(Int64(total), 1024), transferredBytes: Int64(durable),
+                                                state: .inProgress, speedBytesPerSec: el > 0 ? Double(durable) / el : 0))
+                    }
+                }
+                Task { @MainActor in
+                    switch outcome {
+                    case .success(true):
+                        onProgress(TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
+                                                totalBytes: max(v2Total, 1024), transferredBytes: max(v2Total, 1024), state: .completed, speedBytesPerSec: 0))
+                        onComplete()
+                        self.sendNotification(title: "File Sent", body: "Sent and verified on \(device.name)")
+                    case .success(false):
+                        // Old v1 app on the other side: send the v1 way.
+                        self.v2Attempted.insert(host)
+                        self.sendFiles(urls: urls, to: device, onProgress: onProgress, onComplete: onComplete, onFailure: onFailure)
+                        self.v2Attempted.remove(host)
+                    case .failure(let e):
+                        onProgress(TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
+                                                totalBytes: max(v2Total, 1024), transferredBytes: 0, state: .failed, speedBytesPerSec: 0))
+                        onFailure(e.localizedDescription)
+                        v2.notice = e.localizedDescription
+                    }
+                }
+            }
             return
         }
 

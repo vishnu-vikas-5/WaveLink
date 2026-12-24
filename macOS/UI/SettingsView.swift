@@ -32,6 +32,10 @@ struct SettingsView: View {
                            isOn: $appState.autoAcceptFromTrusted)
                 }
 
+                Section("Pair a device") {
+                    V2PairingView()
+                }
+
                 Section("Network") {
                     SpeedTestView()
                 }
@@ -48,7 +52,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 460, height: 620)
+        .frame(width: 480, height: 720)
     }
 }
 
