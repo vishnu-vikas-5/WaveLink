@@ -2,9 +2,9 @@
 :root {
   --bg: #121214; --card: #1A1A1E; --border: #3A3A42; --text: #F0F0F2; --muted: #A0A0AA;
   --line: #2C2C34; --soft: #22222A; --shadow: 4px 4px 0 #000;
-  --serif: 'Playfair Display', Georgia, serif;
-  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'Fira Code', ui-monospace, Menlo, monospace;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root { --bg: #F7F7F6; --card: #FFF; --border: #1A1A1A; --text: #111; --muted: #555; --line: #DADAD6; --soft: #F0F0EE; --shadow: 4px 4px 0 #1A1A1A; }
