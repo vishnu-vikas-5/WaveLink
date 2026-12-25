@@ -42,6 +42,31 @@ import com.vishnu.vtransfer.model.DeviceKind
 import com.vishnu.vtransfer.model.TransferItem
 import com.vishnu.vtransfer.state.AppViewModel
 import com.vishnu.vtransfer.ui.components.DeviceRow
+import com.vishnu.vtransfer.ui.components.ConnectIPhoneCard
+import com.vishnu.vtransfer.ui.components.ConnectIPhoneDialog
+import com.vishnu.vtransfer.ui.components.LaunchLoader
+import com.vishnu.vtransfer.ui.components.Sketch
+import com.vishnu.vtransfer.ui.components.rise
+import com.vishnu.vtransfer.ui.components.sketchCard
+import com.vishnu.vtransfer.ui.components.sketchRow
+import com.vishnu.vtransfer.model.TransferState
+import com.vishnu.vtransfer.model.clockText
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.PhoneIphone
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import com.vishnu.vtransfer.ui.theme.ThemeChoice
+import com.vishnu.vtransfer.ui.theme.ThemeMode
+
+private var launchLoaderShown = false
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +79,7 @@ fun HomeScreen(
 
     var showScanPinDialog by remember { mutableStateOf(false) }
     var showIPConnectDialog by remember { mutableStateOf(false) }
+    var showIPhoneDialog by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var ipInput by remember { mutableStateOf("") }
     var pendingTargetDevice by remember { mutableStateOf<com.vishnu.vtransfer.model.Device?>(null) }
@@ -123,25 +149,38 @@ fun HomeScreen(
     }
 
     val targetMacDevice = uiState.nearbyDevices.firstOrNull { it.kind == DeviceKind.MAC } ?: uiState.nearbyDevices.firstOrNull()
+    // The launch loader plays once per app start, not each time you come back from Settings.
+    var loaded by remember { mutableStateOf(launchLoaderShown) }
 
-    Scaffold(
+    Box(Modifier.fillMaxSize()) {
+    if (loaded) Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.SwapHoriz,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            Modifier.size(38.dp).sketchCard(dashed = true, radius = 10.dp, fill = Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Sketch.ink, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Wavelink", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Local IP: ${uiState.localIP}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("WaveLink", style = Sketch.heading.copy(fontSize = 20.sp))
+                            Text("ON WI-FI · ${uiState.localIP}", style = Sketch.label)
                         }
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 actions = {
+                    val themeCtx = androidx.compose.ui.platform.LocalContext.current
+                    IconButton(onClick = { ThemeChoice.next(themeCtx) }) {
+                        when (ThemeChoice.mode) {
+                            ThemeMode.AUTO -> Icon(Icons.Filled.BrightnessAuto, contentDescription = "Theme: Auto. Change theme")
+                            ThemeMode.LIGHT -> Icon(Icons.Filled.LightMode, contentDescription = "Theme: Light. Change theme")
+                            ThemeMode.DARK -> Icon(Icons.Filled.DarkMode, contentDescription = "Theme: Dark. Change theme")
+                        }
+                    }
                     IconButton(onClick = { viewModel.refreshNetwork() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh Network")
                     }
@@ -161,14 +200,17 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(16.dp)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SelectFilesButton(onClick = {
+            SelectFilesButton(modifier = Modifier.rise(60), onClick = {
                 pendingTargetDevice = targetMacDevice
                 filePicker.launch(arrayOf("*/*"))
             })
+
+            ConnectIPhoneCard(modifier = Modifier.rise(280), onClick = { showIPhoneDialog = true })
 
             AnimatedVisibility(
                 visible = uiState.stagedUris.isNotEmpty(),
@@ -190,17 +232,20 @@ fun HomeScreen(
             }
 
             AnimatedVisibility(
-                visible = uiState.activeTransfers.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
+                visible = uiState.activeTransfers.isNotEmpty() || uiState.transferHistory.isNotEmpty(),
+                enter = fadeIn(tween(500)) + expandVertically(tween(500)),
                 exit = fadeOut() + shrinkVertically()
             ) {
                 ActiveTransfersSection(
                     transfers = uiState.activeTransfers,
+                    history = uiState.transferHistory,
+                    onCancel = { viewModel.cancelTransfer(it) },
                     onClearAll = { viewModel.clearAllTransfers() }
                 )
             }
 
             NearbyDevicesSection(
+                modifier = Modifier.rise(500),
                 devices = uiState.nearbyDevices,
                 onSelectDevice = { device ->
                     if (uiState.stagedUris.isNotEmpty()) {
@@ -213,9 +258,14 @@ fun HomeScreen(
                 onConnectIP = { showIPConnectDialog = true }
             )
 
-            Spacer(modifier = Modifier.weight(1f))
-            SecurityBadge()
+            SecurityBadge(Modifier.rise(720))
         }
+    }
+    if (!loaded) LaunchLoader(onDone = { launchLoaderShown = true; loaded = true })
+    }
+
+    if (showIPhoneDialog) {
+        ConnectIPhoneDialog(viewModel, uiState.localIP, onDismiss = { showIPhoneDialog = false })
     }
 
     if (showIPConnectDialog) {
@@ -292,65 +342,20 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SelectFilesButton(onClick: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val borderAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
-
-    Card(
-        onClick = onClick,
-        modifier = Modifier
+private fun SelectFilesButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .height(130.dp)
-            .border(
-                width = 2.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = borderAlpha),
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = borderAlpha)
-                    )
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-        ),
-        shape = RoundedCornerShape(20.dp)
+            .height(124.dp)
+            .sketchCard(dashed = true)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.UploadFile,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                "Select Files to Send",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
+        Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(26.dp), tint = Sketch.ink)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Choose files to send", style = Sketch.heading.copy(fontSize = 18.sp))
+        Text("Any size, checked before it is saved", style = MaterialTheme.typography.bodySmall, color = Sketch.muted)
     }
 }
 
@@ -401,105 +406,114 @@ private fun StagedFilesCard(
 @Composable
 private fun ActiveTransfersSection(
     transfers: List<TransferItem>,
+    history: List<TransferItem>,
+    onCancel: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Active Transfers", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onClearAll) {
-                Text("Clear")
-            }
+    val running = transfers.filter { it.state == TransferState.IN_PROGRESS }
+    val finished = (transfers.filter { it.state != TransferState.IN_PROGRESS } + history).distinctBy { it.id }
+    // Ticks once a second so the timer moves.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(running.isNotEmpty()) {
+        while (running.isNotEmpty()) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+    }
+    Column(
+        Modifier.fillMaxWidth().sketchCard().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Transfers", style = Sketch.heading)
+            Text("DOWNLOADS / WAVELINK", style = Sketch.label)
         }
-
-        transfers.forEach { item ->
-            val animatedProgress by animateFloatAsState(
-                targetValue = item.fractionComplete,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "progress"
-            )
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(item.fileName, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("${(animatedProgress * 100).toInt()}%", fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
+        running.forEach { item -> RunningRow(item, now, onCancel) }
+        if (finished.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("RECENT", style = Sketch.label)
+                OutlinedButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Sketch.ink)) {
+                    Text("Clear history", color = Sketch.ink, fontWeight = FontWeight.Bold)
                 }
+            }
+            finished.take(30).forEach { item -> FinishedRow(item) }
+        }
+    }
+}
+
+@Composable
+private fun RunningRow(item: TransferItem, now: Long, onCancel: (String) -> Unit) {
+    val animated by animateFloatAsState(item.fractionComplete, tween(600), label = "progress")
+    Column(Modifier.fillMaxWidth().sketchRow().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${if (item.isIncoming) "Receiving" else "Sending"} ${item.fileName}", fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("%.2f / %.2f GB".format(item.bytesTransferred / 1e9, item.totalBytes / 1e9), style = Sketch.label.copy(color = Sketch.ink))
+        }
+        Box(Modifier.fillMaxWidth().height(10.dp).border(1.5.dp, Sketch.ink, RoundedCornerShape(6.dp))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(animated).background(Sketch.ink, RoundedCornerShape(6.dp)))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(14.dp), tint = Sketch.ink)
+                Text("${clockText(item.elapsedSecs(now))} elapsed", style = Sketch.label.copy(color = Sketch.ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp))
+            }
+            val left = item.secsLeft
+            Text("%.1f MB/s".format(item.speedBytesPerSec / 1e6) + (if (left != null) " · ~${clockText(left)} left" else ""),
+                style = Sketch.label.copy(fontSize = 12.sp))
+        }
+        if (item.cancellable) {
+            OutlinedButton(onClick = { onCancel(item.id) }, modifier = Modifier.align(Alignment.End).heightIn(min = 44.dp),
+                shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.5.dp, Sketch.ink)) {
+                Text("Cancel", color = Sketch.ink, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
+private fun FinishedRow(item: TransferItem) {
+    val tail = when (item.state) {
+        TransferState.COMPLETED -> item.tookSecs?.let { "TOOK ${clockText(it)} · %.1f MB/s · VERIFIED".format(item.speedBytesPerSec / 1e6) } ?: "DONE"
+        TransferState.CANCELLED -> if (item.message == null) "CANCELLED" else "CANCELLED BY THE OTHER DEVICE"
+        else -> "DID NOT FINISH"
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("${if (item.state == TransferState.COMPLETED) "✓" else "✕"}  ${if (item.isIncoming) "Received" else "Sent"} ${item.fileName}",
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tail, style = Sketch.label)
+    }
+}
+
+@Composable
 private fun NearbyDevicesSection(
+    modifier: Modifier = Modifier,
     devices: List<com.vishnu.vtransfer.model.Device>,
     onSelectDevice: (com.vishnu.vtransfer.model.Device) -> Unit,
     onConnectIP: () -> Unit
 ) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Nearby macOS Devices (Wi-Fi)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onConnectIP) {
-                Text("Direct IP")
-            }
+    Column(modifier.fillMaxWidth().sketchCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Nearby devices", style = Sketch.heading)
+            if (devices.isNotEmpty()) Text("${devices.size} FOUND", style = Sketch.label)
+            else Text("DIRECT IP", style = Sketch.label.copy(color = Sketch.ink), modifier = Modifier.clickable(onClick = onConnectIP).padding(8.dp))
         }
-
         if (devices.isEmpty()) {
-            val infiniteTransition = rememberInfiniteTransition(label = "radar")
-            val radarScale by infiniteTransition.animateFloat(
-                initialValue = 0.9f,
-                targetValue = 1.1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1000, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "scale"
-            )
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(20.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .scale(radarScale),
-                        strokeWidth = 3.dp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Searching for local devices on same Wi-Fi…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val t = rememberInfiniteTransition(label = "radar")
+            val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "turn")
+            val ink = Sketch.ink
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                androidx.compose.foundation.Canvas(Modifier.size(56.dp)) {
+                    val c = center
+                    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f), turn)
+                    drawCircle(ink.copy(alpha = 0.5f), radius = size.minDimension * 0.46f, center = c,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f, pathEffect = dash))
+                    drawCircle(ink.copy(alpha = 0.6f), radius = size.minDimension * 0.30f, center = c,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 8f))))
+                    drawCircle(ink, radius = size.minDimension * 0.12f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                    drawCircle(ink, radius = 5f, center = c)
+                }
+                Column {
+                    Text("Looking for devices", style = Sketch.heading.copy(fontSize = 15.sp))
+                    Text("Keep WaveLink open on the other device, on this Wi-Fi.", style = MaterialTheme.typography.bodySmall, color = Sketch.muted)
                 }
             }
         } else {
@@ -511,14 +525,14 @@ private fun NearbyDevicesSection(
 }
 
 @Composable
-private fun SecurityBadge() {
+private fun SecurityBadge(modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = Sketch.ink, modifier = Modifier.size(14.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Encrypted High-Speed Local Wi-Fi Connection", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Encrypted between WaveLink apps", style = MaterialTheme.typography.labelSmall, color = Sketch.muted)
     }
 }

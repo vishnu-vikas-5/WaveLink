@@ -57,7 +57,7 @@ struct RadarView: View {
                     ))
                     context.stroke(beamPath, with: .color(.primary.opacity(0.85)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                 }
-                .frame(height: 200)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

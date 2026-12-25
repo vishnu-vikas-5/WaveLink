@@ -27,3 +27,11 @@ npm-debug.log
 # Keep root release binaries tracked for reference/release scripts
 !Wavelink.dmg
 !Wavelink.apk
+
+# JVM-only test build for Android pure-Kotlin code
+Android/jvm-tests/build/
+Android/jvm-tests/.gradle/
+Android/jvm-tests/.kotlin/
+
+# Rust build output
+Windows/target/

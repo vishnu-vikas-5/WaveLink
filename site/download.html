@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" class="wl-loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download WaveLink</title>
+  <meta name="description" content="Download WaveLink for Mac, Windows and Android. iPhone needs no app: scan the QR code in WaveLink.">
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script>try{var t=localStorage.getItem("wl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <noscript><style>#wl-loader{display:none}.wl-loading body{overflow:auto}</style></noscript>
+</head>
+<body>
+  <div id="wl-loader" aria-hidden="true">
+    <svg viewBox="0 0 360 140" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="34" width="50" height="86" rx="10"/>
+      <path d="M38 110h10"/>
+      <rect x="266" y="44" width="76" height="52" rx="5"/>
+      <path d="M252 106h104"/>
+      <path id="wl-path" class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
+      <circle class="wl-ring" cx="43" cy="76" r="14" opacity=".5"/>
+      <circle class="wl-ring b" cx="304" cy="70" r="14" opacity=".5"/>
+      <g fill="currentColor" stroke="none">
+        <rect x="-6" y="-4" width="12" height="8" rx="2"><animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".6" visibility="hidden"><animateMotion dur="1.6s" begin=".53s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion><set attributeName="visibility" to="visible" begin=".53s"/></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".35" visibility="hidden"><animateMotion dur="1.6s" begin="1.06s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion><set attributeName="visibility" to="visible" begin="1.06s"/></rect>
+      </g>
+    </svg>
+    <div class="wl-count"><span class="wl-num">0</span><small>%</small></div>
+    <div class="wl-bar"><i></i></div>
+    <div class="wl-cap">WaveLink · device to device</div>
+  </div>
+  <div class="wrap">
+    <header class="bar card">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 100 100" width="42" height="42" aria-hidden="true">
+          <rect width="100" height="100" rx="22" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" opacity="0.6"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 3" opacity="0.4"/>
+          <path d="M 40,24 A 12,12 0 0,1 60,24 M 35,20 A 18,18 0 0,1 65,20 M 40,76 A 12,12 0 0,0 60,76 M 35,80 A 18,18 0 0,0 65,80" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <rect x="18" y="34" width="16" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/>
+          <rect x="62" y="38" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+          <path d="M 58,58 L 90,58" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M 26,50 C 35,58 45,42 55,50 C 65,58 70,46 76,46 C 70,52 65,60 55,52 C 45,44 35,60 26,52 Z" fill="currentColor"/>
+        </svg>
+        <span><b>WaveLink</b><small>FILES OVER YOUR OWN WI-FI</small></span>
+      </a>
+      <nav>
+        <button type="button" class="btn theme-btn" aria-label="Change theme">Theme</button>
+        <a class="btn" href="/#twenty-gb">Will 20 GB make it?</a>
+        <a class="btn solid" href="/download">Download</a>
+      </nav>
+    </header>
+
+    <section class="hero" data-stagger="200">
+      <h1>Download WaveLink</h1>
+      <p class="lead">Install it on the devices you want to connect. Both need to be on the same Wi-Fi. Files from GitHub Releases, built from the public source code.</p>
+    </section>
+
+    <section class="grid" data-stagger="170">
+      <div class="card">
+        <h3>Mac <span class="tag">macOS 14 or later</span></h3>
+        <p>Open the DMG and drag WaveLink onto the Applications shortcut next to it. WaveLink is not notarized by Apple yet, so the first time you open it macOS says it cannot check the app. Go to System Settings, then Privacy &amp; Security, scroll down and choose Open Anyway. You only need to do this once.</p>
+        <p>Or, after dragging WaveLink into Applications, paste this into Terminal and press Return:</p>
+        <div class="cmd"><code id="mac-cmd">xattr -dr com.apple.quarantine /Applications/WaveLink.app</code><button type="button" class="copy" data-copy="mac-cmd">Copy</button></div>
+        <a class="btn solid" href="https://github.com/vishnu-vikas-5/WaveLink/releases/latest/download/WaveLink-macOS.dmg">Download for Mac</a>
+      </div>
+      <div class="card">
+        <h3>Windows <span class="tag">new · not yet tested on a real PC</span></h3>
+        <p>Run the installer. WaveLink is not signed yet, so Windows may say it protected your PC: choose More info, then Run anyway.</p>
+        <p>Or, before running it, paste this into PowerShell and press Enter. It tells Windows you trust the downloaded installer:</p>
+        <div class="cmd"><code id="win-cmd">Unblock-File "$env:USERPROFILE\Downloads\WaveLink-Windows-setup.exe"</code><button type="button" class="copy" data-copy="win-cmd">Copy</button></div>
+        <p>On first start, press Allow on private networks in WaveLink and choose Yes. Your Wi-Fi must be set as a private network: in Settings, open Network &amp; internet, then Wi-Fi, choose your network and pick Private network.</p>
+        <a class="btn solid" href="https://github.com/vishnu-vikas-5/WaveLink/releases/latest/download/WaveLink-Windows-setup.exe">Download for Windows</a>
+      </div>
+      <div class="card">
+        <h3>Android <span class="tag">Android 10 or later</span></h3>
+        <p>Download the APK on your phone and open it. Android will ask you to allow installs from your browser or files app.</p>
+        <a class="btn solid" href="https://github.com/vishnu-vikas-5/WaveLink/releases/latest/download/WaveLink-Android.apk">Download for Android</a>
+      </div>
+      <div class="card">
+        <h3>iPhone <span class="tag">no app needed</span></h3>
+        <p>iPhone: scan the QR code in the app. In WaveLink on your Mac, PC or Android phone, choose Connect iPhone on the main screen, then point the iPhone camera at the code and allow the connection.</p>
+        <p>The iPhone must be on the same Wi-Fi as the other device, or the other device can join the iPhone's Personal Hotspot. It cannot connect over mobile data alone.</p>
+        <p>Keep the iPhone screen on and the page open until the transfer finishes: Safari pauses pages in the background, and the page carries on by itself when you come back. The page shows a timer and has a Cancel button. It is not encrypted on the Wi-Fi. iPhone to iPhone does not work.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="card note">
+        <p><strong>Older version.</strong> The new Mac and Android apps still work with the older 1.x apps, without encryption or resume. The Windows app needs WaveLink 2 on the other device. Update both devices to get the new features.</p>
+        <p class="sub"><a href="https://github.com/vishnu-vikas-5/WaveLink/releases">All releases and release notes</a></p>
+      </div>
+    </section>
+
+    <footer data-stagger="150">
+      <p>WaveLink is free and open source. No accounts and no cloud. This site has no analytics, cookies or third-party scripts.</p>
+      <p><a href="https://github.com/vishnu-vikas-5/WaveLink">Source code on GitHub</a></p>
+    </footer>
+  </div>
+  <script>
+    document.querySelectorAll("button.copy").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var t = document.getElementById(b.dataset.copy).textContent;
+        navigator.clipboard.writeText(t).then(function () {
+          b.textContent = "Copied";
+          setTimeout(function () { b.textContent = "Copy"; }, 1500);
+        });
+      });
+    });
+  </script>
+  <script src="/theme.js"></script>
+  <script src="/motion.js"></script>
+</body>
+</html>

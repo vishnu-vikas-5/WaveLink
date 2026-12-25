@@ -31,6 +31,18 @@ struct SettingsView: View {
                     Toggle("Automatically accept transfers from trusted devices",
                            isOn: $appState.autoAcceptFromTrusted)
                 }
+
+                Section("Pair a device") {
+                    V2PairingView()
+                }
+
+                Section("Connect an iPhone or any browser") {
+                    V2BrowserShareView()
+                }
+
+                Section("Network") {
+                    SpeedTestView()
+                }
             }
             .formStyle(.grouped)
 
@@ -44,7 +56,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 420, height: 380)
+        .frame(width: 480, height: 780)
     }
 }
 

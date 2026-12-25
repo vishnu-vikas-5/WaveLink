@@ -116,7 +116,12 @@ class AndroidTransferServer(
                             deviceName = realDeviceName,
                             deviceType = "android"
                         )
-                        val respFrame = Frame.create(MessageType.HELLO, info.toJson().toByteArray(Charsets.UTF_8))
+                        // Version negotiation (protocol-v2.md section 2): tell v2 senders where v2 is.
+                        val helloJson = org.json.JSONObject(info.toJson())
+                            .put("protocolVersion", 2)
+                            .put("v2Port", com.vishnu.vtransfer.v2.android.V2Controller.V2_PORT)
+                            .toString()
+                        val respFrame = Frame.create(MessageType.HELLO, helloJson.toByteArray(Charsets.UTF_8))
                         outputStream.write(respFrame.encode())
                         outputStream.flush()
                     }

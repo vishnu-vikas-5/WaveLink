@@ -17,6 +17,7 @@ let package = Package(
         ),
         .testTarget(
             name: "WavelinkTests",
+            dependencies: ["Wavelink"],
             path: "Tests"
         )
     ]

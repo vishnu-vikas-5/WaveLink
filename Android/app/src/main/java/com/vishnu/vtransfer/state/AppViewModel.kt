@@ -15,6 +15,13 @@ import com.vishnu.vtransfer.networking.AndroidTransferServerListener
 import com.vishnu.vtransfer.networking.AndroidUdpBeacon
 import com.vishnu.vtransfer.networking.DeviceNameProvider
 import com.vishnu.vtransfer.networking.LocalIPAddress
+import com.vishnu.vtransfer.speedtest.SpeedTest
+import com.vishnu.vtransfer.speedtest.SpeedTestException
+import com.vishnu.vtransfer.speedtest.WifiLinkInfo
+import com.vishnu.vtransfer.v2.android.V2Controller
+import com.vishnu.vtransfer.v2.android.V2Listener
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vishnu.vtransfer.transfer.AndroidTransferManager
 import com.vishnu.vtransfer.transfer.AndroidTransferManagerListener
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +40,14 @@ data class MainUiState(
     val pairStatusMessage: String? = null
 )
 
+data class SpeedTestUiState(
+    val running: Boolean = false,
+    val liveLine: String = "",
+    val resultLines: List<String> = emptyList(),
+    val error: String? = null,
+    val lastReceivedLine: String? = null
+)
+
 class AppViewModel(application: Application) : AndroidViewModel(application), AndroidTransferServerListener, AndroidTransferManagerListener {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -42,8 +57,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
     private val transferServer = AndroidTransferServer(application)
     private val transferManager = AndroidTransferManager(application)
     private val udpBeacon = AndroidUdpBeacon(application)
+    private val speedTestReceiver = SpeedTest()
+
+    /** Protocol v2 (TLS, resume, verification). v1 stays available for older apps. */
+    val v2 = V2Controller(
+        application,
+        deviceId = android.provider.Settings.Secure.getString(application.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "android",
+        deviceName = DeviceNameProvider.getDeviceName(application)
+    )
+
+    private val _speedTest = MutableStateFlow(SpeedTestUiState())
+    val speedTest: StateFlow<SpeedTestUiState> = _speedTest.asStateFlow()
 
     init {
+        v2.listener = object : V2Listener {
+            override fun onV2Progress(id: String, name: String, incoming: Boolean, done: Long, total: Long, bytesPerSec: Double) {
+                viewModelScope.launch {
+                    updateActiveTransfer(TransferItem(id, name, incoming, maxOf(total, 1L), done, TransferState.IN_PROGRESS, bytesPerSec,
+                        cancellable = true))
+                }
+            }
+            override fun onV2Finished(id: String, name: String, incoming: Boolean, ok: Boolean, message: String?) {
+                viewModelScope.launch {
+                    val prev = _uiState.value.activeTransfers.firstOrNull { it.id == id }
+                    val total = prev?.totalBytes ?: 1L
+                    val state = when {
+                        ok -> TransferState.COMPLETED
+                        message == V2Controller.CANCELLED || message == V2Controller.CANCELLED_BY_OTHER -> TransferState.CANCELLED
+                        else -> TransferState.FAILED
+                    }
+                    completeActiveTransfer(TransferItem(id, name, incoming, total, if (ok) total else (prev?.bytesTransferred ?: 0L),
+                        state, 0.0, message = if (message == V2Controller.CANCELLED) null else message))
+                }
+            }
+        }
+        v2.start()
+        speedTestReceiver.startReceiver { result ->
+            _speedTest.value = _speedTest.value.copy(
+                lastReceivedLine = "Last test received by this phone: %.1f MB/s. %s".format(
+                    java.util.Locale.US, result.megabytesPerSecond, result.verdict
+                )
+            )
+        }
+
         transferServer.listener = this
         transferManager.listener = this
 
@@ -114,21 +170,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         _uiState.value = _uiState.value.copy(stagedUris = emptyList())
     }
 
+    /** Clears the finished list. Transfers still running stay. */
     fun clearAllTransfers() {
-        _uiState.value = _uiState.value.copy(activeTransfers = emptyList(), transferHistory = emptyList())
+        _uiState.value = _uiState.value.copy(
+            activeTransfers = _uiState.value.activeTransfers.filter { it.state == TransferState.IN_PROGRESS },
+            transferHistory = emptyList()
+        )
     }
 
     fun sendStagedFilesTo(device: Device) {
         val uris = _uiState.value.stagedUris
         if (uris.isEmpty() || device.host == null) return
 
-        transferManager.sendFiles(
-            uris = uris,
-            host = device.host!!,
-            port = device.port ?: 52341,
-            deviceName = device.name
-        )
+        val host = device.host!!
         _uiState.value = _uiState.value.copy(stagedUris = emptyList())
+        viewModelScope.launch(Dispatchers.IO) {
+            // v2 first (encrypted, verified, resumable); fall back to v1 for older apps.
+            val handled = v2.trySendV2(uris, host, device.v2Port, device.name)
+            if (!handled) {
+                transferManager.sendFiles(uris = uris, host = host, port = device.port ?: 52341, deviceName = device.name)
+            }
+        }
     }
 
     // MARK: - Server Listener
@@ -186,9 +248,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         updateActiveTransfer(transferItem)
     }
 
-    private fun updateActiveTransfer(item: TransferItem) {
+    /** Bytes already there when a run started (a resume), so speeds count only this run. */
+    private val startBytes = HashMap<String, Long>()
+
+    /** Stops a running encrypted transfer; the other device is told and partial files are deleted. */
+    fun cancelTransfer(id: String) = v2.cancel(id)
+
+    private fun updateActiveTransfer(raw: TransferItem) {
         val current = _uiState.value.activeTransfers.toMutableList()
-        val index = current.indexOfFirst { it.id == item.id }
+        val index = current.indexOfFirst { it.id == raw.id }
+        val prev = current.getOrNull(index)
+        val now = System.currentTimeMillis()
+        var item = raw.copy(startedAtMs = prev?.startedAtMs?.takeIf { it > 0 } ?: now)
+        if (item.state == TransferState.IN_PROGRESS) {
+            val b0 = startBytes.getOrPut(item.id) { item.bytesTransferred }
+            val el = (now - item.startedAtMs) / 1000.0
+            if (item.speedBytesPerSec <= 0 && el > 0.5) item = item.copy(speedBytesPerSec = (item.bytesTransferred - b0) / el)
+        } else {
+            item = stampEnd(item, prev)
+        }
         if (index >= 0) {
             current[index] = item
         } else {
@@ -197,9 +275,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         _uiState.value = _uiState.value.copy(activeTransfers = current)
     }
 
-    private fun completeActiveTransfer(item: TransferItem) {
+    /** The total time and, for a finished one, the average speed over the whole run. */
+    private fun stampEnd(raw: TransferItem, prev: TransferItem?): TransferItem {
+        if (raw.tookSecs != null) return raw
+        val started = prev?.startedAtMs?.takeIf { it > 0 } ?: raw.startedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val total = maxOf(raw.totalBytes, prev?.totalBytes ?: 0L)
+        val took = (System.currentTimeMillis() - started) / 1000.0
+        val b0 = startBytes.remove(raw.id) ?: 0L
+        val avg = if (raw.state == TransferState.COMPLETED && took > 0) (total - b0) / took else raw.speedBytesPerSec
+        return raw.copy(startedAtMs = started, totalBytes = total, tookSecs = took, speedBytesPerSec = avg, cancellable = false,
+            bytesTransferred = if (raw.state == TransferState.COMPLETED) total else raw.bytesTransferred)
+    }
+
+    private fun completeActiveTransfer(raw: TransferItem) {
+        val item = stampEnd(raw, _uiState.value.activeTransfers.firstOrNull { it.id == raw.id })
         val active = _uiState.value.activeTransfers.filter { it.id != item.id }
         val history = listOf(item) + _uiState.value.transferHistory
         _uiState.value = _uiState.value.copy(activeTransfers = active, transferHistory = history)
+    }
+
+    /** Speed test mode: 30 s of generated data to [host], no disk read. */
+    fun runSpeedTest(host: String) {
+        if (_speedTest.value.running) return
+        _speedTest.value = _speedTest.value.copy(running = true, liveLine = "Starting…", resultLines = emptyList(), error = null)
+        viewModelScope.launch {
+            val link = WifiLinkInfo.current(getApplication())
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SpeedTest.run(host, 30) { elapsed, mbps ->
+                        _speedTest.value = _speedTest.value.copy(
+                            liveLine = "%.0f s: sending at %.1f MB/s".format(java.util.Locale.US, elapsed, mbps)
+                        )
+                    }
+                }
+                _speedTest.value = _speedTest.value.copy(
+                    running = false,
+                    liveLine = "",
+                    resultLines = listOf(
+                        "Measured: %.1f MB/s (%.0f Mbps), counted by the receiving device.".format(
+                            java.util.Locale.US, result.megabytesPerSecond, result.megabytesPerSecond * 8
+                        ),
+                        result.verdict,
+                        if (result.meets10MinuteGoal) "10-minute goal: met." else "10-minute goal: not met.",
+                        "This phone: ${link.summary}."
+                    )
+                )
+            } catch (e: SpeedTestException) {
+                _speedTest.value = _speedTest.value.copy(running = false, liveLine = "", error = e.message)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        v2.stop()
+        speedTestReceiver.stopReceiver()
+        super.onCleared()
     }
 }

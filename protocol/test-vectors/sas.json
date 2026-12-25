@@ -1,0 +1,25 @@
+{
+  "rule": "sha256('WaveLink-SAS-v1' || min(a,b) || max(a,b)), first 4 bytes BE mod 1e6",
+  "vectors": [
+    {
+      "a": "f45ad729da07698c45b72dae8273a9e105585830214e978d6614f56ac93ca1b6",
+      "b": "684de513bbf4d61010bc032d000a21c303ab0a6baedd281747634fa4d3457e8b",
+      "code": "915788"
+    },
+    {
+      "a": "684de513bbf4d61010bc032d000a21c303ab0a6baedd281747634fa4d3457e8b",
+      "b": "f45ad729da07698c45b72dae8273a9e105585830214e978d6614f56ac93ca1b6",
+      "code": "915788"
+    },
+    {
+      "a": "0000000000000000000000000000000000000000000000000000000000000000",
+      "b": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "code": "578058"
+    },
+    {
+      "a": "f45ad729da07698c45b72dae8273a9e105585830214e978d6614f56ac93ca1b6",
+      "b": "f45ad729da07698c45b72dae8273a9e105585830214e978d6614f56ac93ca1b6",
+      "code": "879807"
+    }
+  ]
+}

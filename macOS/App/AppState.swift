@@ -17,6 +17,9 @@ public final class AppState: ObservableObject {
     @Published public var transferHistory: [TransferItem] = []
     @Published public var isPairingConnected: Bool = false
     @Published public var pairStatusMessage: String? = nil
+    @Published public var lastSpeedTestReceived: SpeedTestResult? = nil
+
+    private let speedTestReceiver = SpeedTest()
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -30,6 +33,10 @@ public final class AppState: ObservableObject {
         BonjourDiscoveryManager.shared.startAdvertising(port: 52341)
         BonjourDiscoveryManager.shared.startDiscovery()
         MacTransferServer.shared.start(port: 52341)
+        V2Controller.shared.start()
+        speedTestReceiver.startReceiver { [weak self] result in
+            self?.lastSpeedTestReceived = result
+        }
     }
 
     private func setupSubscriptions() {
@@ -91,8 +98,9 @@ public final class AppState: ObservableObject {
         self.stagedFiles = []
     }
 
+    /// Clears the finished list. Transfers still running stay.
     public func clearAllTransfers() {
-        self.activeTransfers.removeAll()
+        self.activeTransfers.removeAll { $0.state != .inProgress }
         self.transferHistory.removeAll()
         MacTransferManager.shared.clearTransfers()
         TransferHistoryStore.shared.clearHistory()

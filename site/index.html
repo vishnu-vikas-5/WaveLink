@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" class="wl-loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WaveLink: send big files over your own Wi-Fi</title>
+  <meta name="description" content="Send large files between Mac, Windows, Android and iPhone over your own Wi-Fi. No cloud, no accounts, no internet needed. Encrypted between WaveLink apps and checked before it is saved.">
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script>try{var t=localStorage.getItem("wl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <noscript><style>#wl-loader{display:none}.wl-loading body{overflow:auto}</style></noscript>
+</head>
+<body>
+  <div id="wl-loader" aria-hidden="true">
+    <svg viewBox="0 0 360 140" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="34" width="50" height="86" rx="10"/>
+      <path d="M38 110h10"/>
+      <rect x="266" y="44" width="76" height="52" rx="5"/>
+      <path d="M252 106h104"/>
+      <path id="wl-path" class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
+      <circle class="wl-ring" cx="43" cy="76" r="14" opacity=".5"/>
+      <circle class="wl-ring b" cx="304" cy="70" r="14" opacity=".5"/>
+      <g fill="currentColor" stroke="none">
+        <rect x="-6" y="-4" width="12" height="8" rx="2"><animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".6" visibility="hidden"><animateMotion dur="1.6s" begin=".53s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion><set attributeName="visibility" to="visible" begin=".53s"/></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".35" visibility="hidden"><animateMotion dur="1.6s" begin="1.06s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion><set attributeName="visibility" to="visible" begin="1.06s"/></rect>
+      </g>
+    </svg>
+    <div class="wl-count"><span class="wl-num">0</span><small>%</small></div>
+    <div class="wl-bar"><i></i></div>
+    <div class="wl-cap">WaveLink · device to device</div>
+  </div>
+  <div class="wrap">
+    <header class="bar card">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 100 100" width="42" height="42" aria-hidden="true">
+          <rect width="100" height="100" rx="22" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" opacity="0.6"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 3" opacity="0.4"/>
+          <path d="M 40,24 A 12,12 0 0,1 60,24 M 35,20 A 18,18 0 0,1 65,20 M 40,76 A 12,12 0 0,0 60,76 M 35,80 A 18,18 0 0,0 65,80" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <rect x="18" y="34" width="16" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/>
+          <rect x="62" y="38" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+          <path d="M 58,58 L 90,58" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M 26,50 C 35,58 45,42 55,50 C 65,58 70,46 76,46 C 70,52 65,60 55,52 C 45,44 35,60 26,52 Z" fill="currentColor"/>
+        </svg>
+        <span><b>WaveLink</b><small>FILES OVER YOUR OWN WI-FI</small></span>
+      </a>
+      <nav>
+        <button type="button" class="btn theme-btn" aria-label="Change theme">Theme</button>
+        <a class="btn" href="/#twenty-gb">Will 20 GB make it?</a>
+        <a class="btn solid" href="/download">Download</a>
+      </nav>
+    </header>
+
+    <section class="hero" data-stagger="200">
+      <span class="pill">Mac · Windows · Android · iPhone (in the browser)</span>
+      <h1>Send big files between your devices over your own Wi-Fi.</h1>
+      <p class="lead">No cloud, no accounts, and no internet connection needed. Files go straight from one device to the other, encrypted between WaveLink apps and checked before they are saved.</p>
+      <div class="row">
+        <a class="btn solid big" href="/download">Download WaveLink</a>
+        <a class="btn big" href="#twenty-gb">Will my 20 GB file make it?</a>
+      </div>
+    </section>
+
+    <section>
+      <header>
+        <h2>What it does</h2>
+        <p class="sub">Version 2 was rebuilt for very large files.</p>
+      </header>
+      <div class="grid" data-stagger="170">
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+          <h3>Encrypted between apps</h3>
+          <p>WaveLink apps talk over TLS 1.3. The first time two devices meet, you type a PIN and check that both screens show the same code. After that they trust each other.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <h3>Checked before it is saved</h3>
+          <p>Every piece carries a checksum, and the whole file is checked with SHA-256. A damaged piece is sent again. A file that does not match is never saved as finished.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></div>
+          <h3>Picks up where it stopped</h3>
+          <p>If the Wi-Fi drops, an app restarts or a computer reboots, the transfer continues from the last saved point instead of starting over.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg></div>
+          <h3>Checks free space first</h3>
+          <p>The receiving device reserves the space before the transfer starts, so a full disk is reported at the start, not at 95%.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></div>
+          <h3>Built-in speed test</h3>
+          <p>Speed test (in Settings on Mac and Android): 30 seconds of test data between two devices, and WaveLink tells you how long 20 GB would take on your network.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg></div>
+          <h3>iPhone without an app</h3>
+          <p>Your Mac, PC or Android phone shows a QR code. The iPhone camera opens a page where you can download shared files or send files back. <strong>That page is not encrypted on the Wi-Fi</strong>, so use it on a network you trust.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="twenty-gb">
+      <header>
+        <h2>Will my 20 GB file make it?</h2>
+        <p class="sub">Usually yes. How long it takes depends mostly on your Wi-Fi, not on WaveLink.</p>
+      </header>
+      <div class="grid" data-stagger="170">
+        <div class="card">
+          <h3>The math</h3>
+          <p>20 GB is 20,000 MB. Divide by the speed your network actually delivers:</p>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>Real speed</th><th>Time for 20 GB</th></tr></thead>
+              <tbody>
+                <tr><td>5 MB/s</td><td>about 67 min</td></tr>
+                <tr><td>10 MB/s</td><td>about 33 min</td></tr>
+                <tr class="mark"><td>17 MB/s</td><td>about 20 min</td></tr>
+                <tr class="mark"><td>34 MB/s</td><td>about 10 min</td></tr>
+                <tr><td>50 MB/s</td><td>about 7 min</td></tr>
+                <tr><td>100 MB/s</td><td>about 3.5 min</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Speeds are in megabytes per second. Wi-Fi is often advertised in megabits (Mbps): divide by 8, then expect roughly half of that in practice.</p>
+        </div>
+        <div class="card">
+          <h3>What makes it faster</h3>
+          <ul class="plain">
+            <li><strong>5 GHz Wi-Fi.</strong> 2.4 GHz is often too slow for 20 GB. WaveLink warns you when you send on 2.4 GHz, and the speed test shows which band you are on.</li>
+            <li><strong>Both devices close to the router</strong>, with few walls in between.</li>
+            <li><strong>One device on a cable</strong> to the router, if you can. Then only one side uses the air.</li>
+            <li><strong>Plugged in and awake.</strong> WaveLink keeps the computer awake during a transfer, but a phone on low battery may slow down.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Router, hotspot or guest network</h3>
+          <ul class="plain">
+            <li><strong>Home router:</strong> the usual choice. Both devices join the same network.</li>
+            <li><strong>Phone hotspot:</strong> works when one of the two devices makes the hotspot. If both join a third phone, every byte travels through it twice, which is slower.</li>
+            <li><strong>Guest, hotel and office networks</strong> often stop devices from seeing each other. If WaveLink cannot find the other device, this is the usual reason.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Find out before you start</h3>
+          <ol class="steps">
+            <li>Open WaveLink on both devices, on the same Wi-Fi.</li>
+            <li>Open Speed test (in Settings on Mac and Android) and pick the other device.</li>
+            <li>After 30 seconds WaveLink shows the speed and how long 20 GB would take.</li>
+          </ol>
+          <p>We have not published a Wi-Fi speed for WaveLink yet, because every network is different. In our own test without Wi-Fi (two copies on one computer) a 20 GB transfer took 70 seconds, so on a fast computer the app is not what slows a transfer down. Phones have slower processors and may not reach that speed.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card note">
+        <p><strong>iPhone to iPhone does not work.</strong> An iPhone cannot run the page that another iPhone would connect to. One side needs to be a Mac, a Windows PC or an Android phone.</p>
+      </div>
+    </section>
+
+    <footer data-stagger="150">
+      <p>WaveLink is free and open source. No accounts and no cloud. This site has no analytics, cookies or third-party scripts.</p>
+      <p><a href="https://github.com/vishnu-vikas-5/WaveLink">Source code on GitHub</a></p>
+    </footer>
+  </div>
+  <script src="/theme.js"></script>
+  <script src="/motion.js"></script>
+</body>
+</html>
