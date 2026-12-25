@@ -139,7 +139,9 @@ fn resume_after_disconnect_at_30_60_95_percent() {
         assert!(matches!(first, Err(Error::Closed)), "first attempt should be cut off");
         std::thread::sleep(Duration::from_millis(300));
         o.faults = Faults::default();
-        let st = sender::send(rx.addr, &tx.id, &tx.trust, &[src.clone()], &o, &hooks).unwrap();
+        // The apps reconnect with send_with_retry; on Windows the first reconnect can be reset while
+        // the receiver is still finishing the cut connection, so the test retries the same way.
+        let st = sender::send_with_retry(rx.addr, &tx.id, &tx.trust, &[src.clone()], &o, &hooks, 5, Duration::from_millis(300)).unwrap();
         assert!(st.skipped_bytes > 0, "{pct}%: must resume, not restart");
         // At most what was sent before the cut: the limit rounded up to the chunk that crossed it.
         let cut = size * pct / 100;
