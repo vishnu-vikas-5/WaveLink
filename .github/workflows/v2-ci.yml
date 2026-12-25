@@ -69,6 +69,13 @@ jobs:
         run: |
           swift build
           swift test
+      - name: Print screenshots into the log (base64), for reviewers without artifact access
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/screens/*.png; do
+            [ -f "$f" ] || continue
+            echo "==SNAP-BEGIN $(basename "$f")"; base64 -b 76 -i "$f"; echo "==SNAP-END"
+          done
       - name: Upload screenshots of the main screen (light and dark mode)
         if: always()
         uses: actions/upload-artifact@v4

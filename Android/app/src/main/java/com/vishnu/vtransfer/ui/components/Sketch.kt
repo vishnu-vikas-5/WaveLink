@@ -54,6 +54,8 @@ object Sketch {
 fun Modifier.sketchCard(dashed: Boolean = false, radius: Dp = 18.dp, shadow: Boolean = !dashed, fill: Color? = null): Modifier {
     val ink = Sketch.ink
     val bg = fill ?: Sketch.card
+    // A softer grey shadow in dark mode, like the Mac app; full ink in light mode.
+    val shadowColor = if (isSystemInDarkTheme()) Color(0xFF6B6B6B) else ink
     val density = LocalDensity.current
     return this
         .drawBehind {
@@ -61,7 +63,7 @@ fun Modifier.sketchCard(dashed: Boolean = false, radius: Dp = 18.dp, shadow: Boo
             // The card keeps 4 dp at the right and bottom for its shadow.
             val off = if (shadow) with(density) { 4.dp.toPx() } else 0f
             val box = Size(size.width - off, size.height - off)
-            if (shadow) drawRoundRect(ink, topLeft = Offset(off, off), size = box, cornerRadius = CornerRadius(r))
+            if (shadow) drawRoundRect(shadowColor, topLeft = Offset(off, off), size = box, cornerRadius = CornerRadius(r))
             drawRoundRect(bg, size = box, cornerRadius = CornerRadius(r))
             val w = with(density) { 2.dp.toPx() }
             drawRoundRect(
