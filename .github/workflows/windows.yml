@@ -19,6 +19,9 @@ jobs:
       - name: Core tests on Windows (vectors, resume, corruption, pairing, crash)
         working-directory: Windows
         run: cargo test --release -p wavelink-core
+      - name: App tests (the names the window reads from the app, such as the receive prompt's sizes)
+        working-directory: Windows
+        run: cargo test --release -p wavelink-windows
       - name: Build installer
         working-directory: Windows/app
         run: npx --yes @tauri-apps/cli@2 build

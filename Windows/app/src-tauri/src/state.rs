@@ -10,7 +10,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+// rename_all names the variants ("acceptOffer"); rename_all_fields names their fields
+// ("totalBytes"), which is what ui/app.js reads.
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 pub enum PromptView {
     ConfirmCode { id: u64, peer: String, code: String },
     EnterPin { id: u64, peer: String },
@@ -253,4 +255,22 @@ pub fn new_pin() -> String {
     let t = wavelink_core::sender::new_transfer_id();
     let n = u64::from_str_radix(&t[..12], 16).unwrap_or(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64);
     format!("{:06}", n % 1_000_000)
+}
+
+#[cfg(test)]
+mod ui_names {
+    use super::*;
+
+    /// The window reads these exact names; a mismatch showed "NaN GB" in the receive prompt.
+    #[test]
+    fn accept_offer_prompt_uses_the_names_the_window_reads() {
+        let v = serde_json::to_value(PromptView::AcceptOffer { id: 7, peer: "Phone".into(), files: 1, total_bytes: 6_910_000_000, free_bytes: 120_000_000_000 }).unwrap();
+        assert_eq!(v["kind"], "acceptOffer");
+        assert_eq!(v["totalBytes"], 6_910_000_000u64);
+        assert_eq!(v["freeBytes"], 120_000_000_000u64);
+        assert_eq!(v["files"], 1);
+        let v = serde_json::to_value(PromptView::ApproveBrowser { id: 1, what: "iPhone (Safari)".into() }).unwrap();
+        assert_eq!(v["kind"], "approveBrowser");
+        assert_eq!(v["what"], "iPhone (Safari)");
+    }
 }

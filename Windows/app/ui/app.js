@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 let pending = [];          // files waiting for a device choice (drag and drop / Explorer menu)
 let state = null;
 
-const gb = (b) => (b / 1e9).toFixed(2) + " GB";
+const gb = (b) => (Number.isFinite(b) ? (b / 1e9).toFixed(2) + " GB" : "size unknown");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const clock = (secs) => {
