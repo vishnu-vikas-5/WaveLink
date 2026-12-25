@@ -55,6 +55,8 @@ struct WLButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         return configuration.label
             .font(.system(size: 13, weight: .bold))
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(filled ? p.card : p.ink)
             .padding(.horizontal, 14)
             .frame(height: 34)
@@ -204,6 +206,8 @@ enum WLTheme: String, CaseIterable {
 
 /// Header button that steps Auto, Light, Dark.
 struct WLThemeButton: View {
+    /// Icon only, for a narrow window.
+    var compact = false
     @AppStorage(WLTheme.key) private var raw = WLTheme.auto.rawValue
 
     var body: some View {
@@ -213,7 +217,7 @@ struct WLThemeButton: View {
             raw = n.rawValue
             n.apply()
         } label: {
-            Label(theme.title, systemImage: theme.symbol)
+            if compact { Image(systemName: theme.symbol) } else { Label(theme.title, systemImage: theme.symbol) }
         }
         .buttonStyle(WLButtonStyle())
         .help("Theme: \(theme.title). Click to change")

@@ -66,7 +66,7 @@ struct MainScreenBody<Staged: View>: View {
                     Text("WaveLink").font(.wlSerif(22))
                     HStack(spacing: 8) {
                         Circle().fill(p.ink).frame(width: 7, height: 7)
-                        Text("THIS MAC · ON WI-FI · \(ip)").font(.wlMono(12)).foregroundStyle(p.muted)
+                        Text("THIS MAC · ON WI-FI · \(ip)").font(.wlMono(12)).foregroundStyle(p.muted).lineLimit(1).truncationMode(.middle)
                         Button(action: onRefresh) {
                             Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
                         }
@@ -75,21 +75,34 @@ struct MainScreenBody<Staged: View>: View {
                     }
                 }
             }
-            Spacer()
-            HStack(spacing: 12) {
-                WLThemeButton()
-                Button(action: onIPhone) { Label("Connect iPhone", systemImage: "iphone") }
-                    .buttonStyle(WLButtonStyle(filled: true))
-                    .help("Send and receive with an iPhone: it scans a QR code, no app needed")
-                Button(action: onPairQR) { Label("Pair QR", systemImage: "qrcode") }
-                    .buttonStyle(WLButtonStyle())
-                    .help("QR code for the WaveLink Android app")
-                Button(action: onDirectIP) { Text("Direct IP") }
-                    .buttonStyle(WLButtonStyle())
-                Button(action: onSettings) { Image(systemName: "gearshape").font(.system(size: 15)) }
-                    .buttonStyle(WLButtonStyle())
-                    .help("Settings")
+            Spacer(minLength: 12)
+            // Full labels when the window is wide; icons only for the smaller buttons when it is not.
+            ViewThatFits(in: .horizontal) {
+                headerButtons(compact: false)
+                headerButtons(compact: true)
             }
+        }
+    }
+}
+
+extension MainScreenBody {
+    @ViewBuilder func headerButtons(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
+            WLThemeButton(compact: compact)
+            Button(action: onIPhone) { Label("Connect iPhone", systemImage: "iphone") }
+                .buttonStyle(WLButtonStyle(filled: true))
+                .help("Send and receive with an iPhone: it scans a QR code, no app needed")
+            Button(action: onPairQR) {
+                if compact { Image(systemName: "qrcode") } else { Label("Pair QR", systemImage: "qrcode") }
+            }
+            .buttonStyle(WLButtonStyle())
+            .help("QR code for the WaveLink Android app")
+            Button(action: onDirectIP) { Text(compact ? "IP" : "Direct IP") }
+                .buttonStyle(WLButtonStyle())
+                .help("Connect by typing an IP address")
+            Button(action: onSettings) { Image(systemName: "gearshape").font(.system(size: 15)) }
+                .buttonStyle(WLButtonStyle())
+                .help("Settings")
         }
     }
 }
