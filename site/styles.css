@@ -91,3 +91,38 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; display: fl
   .row .btn { width: 100%; }
   th, td { padding: 8px 6px; }
 }
+
+/* ---- Loader: two devices, files travelling between them, 0 to 100 ---- */
+.wl-loading body { overflow: hidden; }
+#wl-loader {
+  position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: var(--bg); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px;
+  transition: opacity .8s ease, filter .8s ease, transform .8s ease;
+}
+#wl-loader.done { opacity: 0; filter: blur(8px); transform: scale(1.04); pointer-events: none; }
+#wl-loader.leaving { animation: wl-cover .45s ease both; }
+@keyframes wl-cover { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } }
+#wl-loader svg { width: min(360px, 80vw); height: auto; color: var(--text); overflow: visible; }
+#wl-loader .wl-arc { stroke-dasharray: 3 7; animation: wl-flow 1.2s linear infinite; }
+@keyframes wl-flow { to { stroke-dashoffset: -20; } }
+#wl-loader .wl-ring { transform-box: fill-box; transform-origin: center; animation: wl-ping 1.8s ease-out infinite; }
+#wl-loader .wl-ring.b { animation-delay: .9s; }
+@keyframes wl-ping { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.8); opacity: 0; } }
+.wl-count { font: 700 clamp(3rem, 9vw, 5.5rem)/1 var(--serif); letter-spacing: -.02em; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 4px; }
+.wl-count small { font: 600 1.1rem var(--mono); color: var(--muted); }
+.wl-bar { width: min(320px, 70vw); height: 4px; border: 1.5px solid var(--border); border-radius: 4px; overflow: hidden; }
+.wl-bar i { display: block; height: 100%; background: var(--text); transform: scaleX(0); transform-origin: left; }
+.wl-cap { font: .78rem var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+
+/* ---- Slow, staggered entrances (JS adds .reveal and a delay per item) ---- */
+html .reveal { opacity: 0; transform: translateY(26px) scale(.985); filter: blur(4px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1), filter 1s ease; }
+html .reveal.in { opacity: 1; transform: none; filter: none; }
+.card { transition: transform .35s ease, box-shadow .35s ease; }
+.grid .card:hover { transform: translate(-2px, -3px); box-shadow: 7px 7px 0 var(--border); }
+
+@media (prefers-reduced-motion: reduce) {
+  #wl-loader { display: none !important; }
+  .wl-loading body { overflow: auto; }
+  .reveal { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
+  .card, .grid .card:hover { transition: none; transform: none; }
+}

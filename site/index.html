@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="wl-loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,8 +7,28 @@
   <meta name="description" content="Send large files between Mac, Windows, Android and iPhone over your own Wi-Fi. No cloud, no accounts, no internet needed. Encrypted between WaveLink apps and checked before it is saved.">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="stylesheet" href="/styles.css">
+  <noscript><style>#wl-loader{display:none}.wl-loading body{overflow:auto}</style></noscript>
 </head>
 <body>
+  <div id="wl-loader" aria-hidden="true">
+    <svg viewBox="0 0 360 140" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="34" width="50" height="86" rx="10"/>
+      <path d="M38 110h10"/>
+      <rect x="266" y="44" width="76" height="52" rx="5"/>
+      <path d="M252 106h104"/>
+      <path id="wl-path" class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
+      <circle class="wl-ring" cx="43" cy="76" r="14" opacity=".5"/>
+      <circle class="wl-ring b" cx="304" cy="70" r="14" opacity=".5"/>
+      <g fill="currentColor" stroke="none">
+        <rect x="-6" y="-4" width="12" height="8" rx="2"><animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".6"><animateMotion dur="1.6s" begin=".53s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".35"><animateMotion dur="1.6s" begin="1.06s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+      </g>
+    </svg>
+    <div class="wl-count"><span class="wl-num">0</span><small>%</small></div>
+    <div class="wl-bar"><i></i></div>
+    <div class="wl-cap">WaveLink · device to device</div>
+  </div>
   <div class="wrap">
     <header class="bar card">
       <a class="brand" href="/">
@@ -29,7 +49,7 @@
       </nav>
     </header>
 
-    <section class="hero">
+    <section class="hero" data-stagger="200">
       <span class="pill">Mac · Windows · Android · iPhone (in the browser)</span>
       <h1>Send big files between your devices over your own Wi-Fi.</h1>
       <p class="lead">No cloud, no accounts, and no internet connection needed. Files go straight from one device to the other, encrypted between WaveLink apps and checked before they are saved.</p>
@@ -44,7 +64,7 @@
         <h2>What it does</h2>
         <p class="sub">Version 2 was rebuilt for very large files.</p>
       </header>
-      <div class="grid">
+      <div class="grid" data-stagger="170">
         <div class="card">
           <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
           <h3>Encrypted between apps</h3>
@@ -83,7 +103,7 @@
         <h2>Will my 20 GB file make it?</h2>
         <p class="sub">Usually yes. How long it takes depends mostly on your Wi-Fi, not on WaveLink.</p>
       </header>
-      <div class="grid">
+      <div class="grid" data-stagger="170">
         <div class="card">
           <h3>The math</h3>
           <p>20 GB is 20,000 MB. Divide by the speed your network actually delivers:</p>
@@ -137,10 +157,11 @@
       </div>
     </section>
 
-    <footer>
+    <footer data-stagger="150">
       <p>WaveLink is free and open source. No accounts and no cloud. This site has no analytics, cookies or third-party scripts.</p>
       <p><a href="https://github.com/vishnu-vikas-5/WaveLink">Source code on GitHub</a></p>
     </footer>
   </div>
+  <script src="/motion.js"></script>
 </body>
 </html>

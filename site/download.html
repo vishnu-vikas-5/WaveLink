@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="wl-loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,8 +7,28 @@
   <meta name="description" content="Download WaveLink for Mac, Windows and Android. iPhone needs no app: scan the QR code in WaveLink.">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="stylesheet" href="/styles.css">
+  <noscript><style>#wl-loader{display:none}.wl-loading body{overflow:auto}</style></noscript>
 </head>
 <body>
+  <div id="wl-loader" aria-hidden="true">
+    <svg viewBox="0 0 360 140" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="34" width="50" height="86" rx="10"/>
+      <path d="M38 110h10"/>
+      <rect x="266" y="44" width="76" height="52" rx="5"/>
+      <path d="M252 106h104"/>
+      <path id="wl-path" class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
+      <circle class="wl-ring" cx="43" cy="76" r="14" opacity=".5"/>
+      <circle class="wl-ring b" cx="304" cy="70" r="14" opacity=".5"/>
+      <g fill="currentColor" stroke="none">
+        <rect x="-6" y="-4" width="12" height="8" rx="2"><animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".6"><animateMotion dur="1.6s" begin=".53s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+        <rect x="-6" y="-4" width="12" height="8" rx="2" opacity=".35"><animateMotion dur="1.6s" begin="1.06s" repeatCount="indefinite" rotate="auto"><mpath href="#wl-path"/></animateMotion></rect>
+      </g>
+    </svg>
+    <div class="wl-count"><span class="wl-num">0</span><small>%</small></div>
+    <div class="wl-bar"><i></i></div>
+    <div class="wl-cap">WaveLink · device to device</div>
+  </div>
   <div class="wrap">
     <header class="bar card">
       <a class="brand" href="/">
@@ -29,12 +49,12 @@
       </nav>
     </header>
 
-    <section class="hero">
+    <section class="hero" data-stagger="200">
       <h1>Download WaveLink</h1>
       <p class="lead">Install it on the devices you want to connect. Both need to be on the same Wi-Fi. Files from GitHub Releases, built from the public source code.</p>
     </section>
 
-    <section class="grid">
+    <section class="grid" data-stagger="170">
       <div class="card">
         <h3>Mac <span class="tag">macOS 14 or later</span></h3>
         <p>Open the DMG and drag WaveLink onto the Applications shortcut next to it. WaveLink is not notarized by Apple yet, so the first time you open it macOS says it cannot check the app. Go to System Settings, then Privacy &amp; Security, scroll down and choose Open Anyway. You only need to do this once.</p>
@@ -70,7 +90,7 @@
       </div>
     </section>
 
-    <footer>
+    <footer data-stagger="150">
       <p>WaveLink is free and open source. No accounts and no cloud. This site has no analytics, cookies or third-party scripts.</p>
       <p><a href="https://github.com/vishnu-vikas-5/WaveLink">Source code on GitHub</a></p>
     </footer>
@@ -86,5 +106,6 @@
       });
     });
   </script>
+  <script src="/motion.js"></script>
 </body>
 </html>
