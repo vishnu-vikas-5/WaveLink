@@ -8,53 +8,75 @@ extension Font {
     static func wlMono(_ size: CGFloat = 11, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .monospaced) }
 }
 
-/// One card style everywhere: solid ink border and an offset shadow. `dashed` is for drop zones and notes.
-struct WLCard: ViewModifier {
-    var dashed = false
-    var padding: CGFloat = 18
-    func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.primary)
-                    .offset(x: dashed ? 0 : 4, y: dashed ? 0 : 4)
-                    .opacity(dashed ? 0 : 1)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(nsColor: .textBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.primary, style: StrokeStyle(lineWidth: 2, dash: dashed ? [6, 4] : []))
-            )
+/// Colours for the sketched look, picked from the window's light or dark mode.
+/// (Never mix these with the system's dynamic colours: an ink shadow drawn over the card
+/// is what made the cards unreadable in dark mode.)
+struct WLPalette {
+    let ink: Color, card: Color, paper: Color, shadow: Color, muted: Color, dashed: Color
+    static func of(_ scheme: ColorScheme) -> WLPalette {
+        scheme == .dark
+            ? WLPalette(ink: Color(white: 0.93), card: Color(white: 0.13), paper: Color(white: 0.085),
+                        shadow: Color(white: 0.42), muted: Color(white: 0.66), dashed: Color(white: 0.45))
+            : WLPalette(ink: Color(white: 0.10), card: .white, paper: Color(red: 0.969, green: 0.969, blue: 0.965),
+                        shadow: Color(white: 0.10), muted: Color(white: 0.33), dashed: Color(white: 0.54))
     }
 }
 
-/// Small bordered button with an offset shadow that presses in.
+/// One card style everywhere: solid ink border and an offset shadow behind the card.
+/// `dashed` is for drop zones and notes (no shadow).
+struct WLCard: ViewModifier {
+    var dashed = false
+    var padding: CGFloat = 18
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let p = WLPalette.of(scheme)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack {
+                    if !dashed { shape.fill(p.shadow).offset(x: 4, y: 4) }
+                    shape.fill(p.card)
+                }
+            }
+            .overlay(shape.strokeBorder(p.ink, style: StrokeStyle(lineWidth: 2, dash: dashed ? [6, 4] : [])))
+    }
+}
+
+/// Small bordered button with an offset shadow that presses in. `filled` is the one main action.
 struct WLButtonStyle: ButtonStyle {
     var filled = false
+    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
+        let p = WLPalette.of(scheme)
         let pressed = configuration.isPressed
-        configuration.label
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return configuration.label
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(filled ? Color(nsColor: .textBackgroundColor) : Color.primary)
+            .foregroundStyle(filled ? p.card : p.ink)
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(filled ? Color.secondary : Color.primary)
-                    .offset(x: pressed ? 0 : 3, y: pressed ? 0 : 3)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(filled ? Color.primary : Color(nsColor: .textBackgroundColor))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary, lineWidth: 2))
+            .background {
+                ZStack {
+                    shape.fill(filled ? p.muted : p.shadow).offset(x: pressed ? 0 : 3, y: pressed ? 0 : 3)
+                    shape.fill(filled ? p.ink : p.card)
+                }
+            }
+            .overlay(shape.strokeBorder(p.ink, lineWidth: 2))
             .offset(x: pressed ? 2 : 0, y: pressed ? 2 : 0)
             .animation(.easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+/// Dotted paper behind everything, in the right shade for light or dark mode.
+struct WLPaperBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ZStack {
+            WLPalette.of(scheme).paper
+            DottedGridBackgroundView()
+        }
     }
 }
 
@@ -90,7 +112,7 @@ struct WLLaunchLoader: View {
 
     var body: some View {
         ZStack {
-            DottedGridBackgroundView().ignoresSafeArea()
+            WLPaperBackground().ignoresSafeArea()
             VStack(spacing: 16) {
                 TimelineView(.animation) { tl in
                     let t = tl.date.timeIntervalSince(start)

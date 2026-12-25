@@ -10,12 +10,15 @@ struct DeviceRow: View {
         return s.isEmpty ? "?" : s.uppercased()
     }
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        HStack(spacing: 12) {
+        let p = WLPalette.of(scheme)
+        return HStack(spacing: 12) {
             Text(initials)
                 .font(.wlMono(12, weight: .bold))
                 .frame(width: 36, height: 36)
-                .overlay(Circle().strokeBorder(Color.primary, lineWidth: 1.5))
+                .overlay(Circle().strokeBorder(p.ink, lineWidth: 1.5))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name)
@@ -23,7 +26,7 @@ struct DeviceRow: View {
                     .lineLimit(1)
                 Text(device.kind.rawValue.uppercased())
                     .font(.wlMono())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(p.muted)
             }
 
             Spacer(minLength: 6)
@@ -40,7 +43,7 @@ struct DeviceRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
         .contentShape(Rectangle())
         .onTapGesture { onSelect?() }
     }

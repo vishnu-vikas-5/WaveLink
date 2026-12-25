@@ -7,19 +7,22 @@ struct DropZoneView: View {
     let onFilesChosen: ([URL]) -> Void
     let onSelectFiles: () -> Void
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        ZStack {
+        let p = WLPalette.of(scheme)
+        return ZStack {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(isTargeted ? Color.primary.opacity(0.08) : Color(nsColor: .textBackgroundColor))
+                .fill(isTargeted ? p.ink.opacity(0.08) : p.card)
 
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.primary, style: StrokeStyle(lineWidth: isTargeted ? 2.5 : 2, dash: [6, 4]))
+                .strokeBorder(p.ink, style: StrokeStyle(lineWidth: isTargeted ? 2.5 : 2, dash: [6, 4]))
 
             VStack(spacing: 10) {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 24, weight: .regular))
                     .frame(width: 56, height: 56)
-                    .overlay(Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
+                    .overlay(Circle().strokeBorder(p.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
                     .scaleEffect(isTargeted ? 1.08 : 1)
 
                 Text("Drop files to send")
@@ -30,7 +33,7 @@ struct DropZoneView: View {
                 } label: {
                     (Text("or ") + Text("click to choose files").underline() + Text(" · any size, checked before it is saved"))
                         .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(p.muted)
                 }
                 .buttonStyle(.plain)
             }

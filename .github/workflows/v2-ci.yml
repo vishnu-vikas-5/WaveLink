@@ -65,9 +65,17 @@ jobs:
         working-directory: macOS
         env:
           WAVELINK_RUST_CLI: ${{ github.workspace }}/Windows/target/release/wavelink-cli
+          WAVELINK_SNAPSHOT_DIR: ${{ runner.temp }}/screens
         run: |
           swift build
           swift test
+      - name: Upload screenshots of the main screen (light and dark mode)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: warn
       - name: Universal release build (as the Release workflow does)
         working-directory: macOS
         run: swift build -c release --arch arm64 --arch x86_64

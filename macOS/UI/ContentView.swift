@@ -15,46 +15,38 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            DottedGridBackgroundView()
+            WLPaperBackground()
                 .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                headerBar
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-                    .background(Color(nsColor: .textBackgroundColor))
-
-                Rectangle().fill(Color.primary).frame(height: 2)
-
-                if loaded {
-                    ScrollView {
-                        HStack(alignment: .top, spacing: 22) {
-                            // Left column: drop zone, staged files, transfers
-                            VStack(spacing: 20) {
-                                dropZone.wlRise(0.05)
-
-                                if !appState.stagedFiles.isEmpty {
-                                    stagedFilesCard
-                                }
-
-                                activeTransfersSection.wlRise(0.27)
-                            }
-                            .frame(maxWidth: .infinity)
-
-                            // Right column: looking for devices, devices, security note
-                            VStack(spacing: 20) {
-                                radarCard.wlRise(0.17)
-
-                                nearbyDevicesSection.wlRise(0.39)
-
-                                securityBadge.wlRise(0.61)
-                            }
-                            .frame(width: 340)
+            if loaded {
+                MainScreenBody(
+                    ip: appState.localIP,
+                    running: runningTransfers,
+                    finished: finishedTransfers,
+                    devices: appState.nearbyDevices,
+                    isTargeted: $isTargeted,
+                    onRefresh: { appState.refreshNetwork() },
+                    onIPhone: { showIPhone = true },
+                    onPairQR: {
+                        let payload = "AETHERLINK:HOST=\(appState.localIP);PORT=52341"
+                        qrImage = QRCodeGenerator.generateQRCode(from: payload)
+                        showQRCode = true
+                    },
+                    onDirectIP: { showIPConnect = true },
+                    onSettings: { showSettings = true },
+                    onDrop: { appState.selectedFilesDropped(urls: $0) },
+                    onChooseFiles: { openFilePicker() },
+                    onSend: { device in
+                        if !appState.stagedFiles.isEmpty {
+                            appState.sendStagedFilesTo(device: device)
+                        } else {
+                            selectFilesAndSend(to: device)
                         }
-                        .padding(24)
-                    }
-                } else {
-                    Spacer()
+                    },
+                    onCancel: { MacTransferManager.shared.cancel(id: $0) },
+                    onClear: { appState.clearAllTransfers() }
+                ) {
+                    if !appState.stagedFiles.isEmpty { stagedFilesCard }
                 }
             }
 
@@ -87,75 +79,6 @@ struct ContentView: View {
         }
     }
 
-    private var headerBar: some View {
-        HStack {
-            HStack(spacing: 14) {
-                SketchedLogoView(size: 42)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("WaveLink")
-                        .font(.system(size: 22, weight: .bold, design: .serif))
-                        .foregroundStyle(Color.primary)
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(Color.primary)
-                            .frame(width: 7, height: 7)
-                        Text("THIS MAC · ON WI-FI · \(appState.localIP)")
-                            .font(.wlMono(12))
-                            .foregroundStyle(Color.primary.opacity(0.65))
-
-                        Button {
-                            appState.refreshNetwork()
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Color.primary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Refresh local IP")
-                    }
-                }
-            }
-            Spacer()
-
-            HStack(spacing: 10) {
-                Button {
-                    showIPhone = true
-                } label: {
-                    Label("Connect iPhone", systemImage: "iphone")
-                }
-                .buttonStyle(WLButtonStyle(filled: true))
-                .help("Send and receive with an iPhone: it scans a QR code, no app needed")
-
-                Button {
-                    let payload = "AETHERLINK:HOST=\(appState.localIP);PORT=52341"
-                    self.qrImage = QRCodeGenerator.generateQRCode(from: payload)
-                    self.showQRCode = true
-                } label: {
-                    Label("Pair QR", systemImage: "qrcode")
-                }
-                .buttonStyle(WLButtonStyle())
-                .help("QR code for the WaveLink Android app")
-
-                Button {
-                    showIPConnect = true
-                } label: {
-                    Text("Direct IP")
-                }
-                .buttonStyle(WLButtonStyle())
-
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 15))
-                }
-                .buttonStyle(WLButtonStyle())
-                .help("Settings")
-            }
-        }
-    }
-
     private var iPhoneSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -177,14 +100,6 @@ struct ContentView: View {
         }
         .padding(22)
         .frame(width: 420)
-    }
-
-    private var dropZone: some View {
-        DropZoneView(isTargeted: $isTargeted) { urls in
-            appState.selectedFilesDropped(urls: urls)
-        } onSelectFiles: {
-            openFilePicker()
-        }
     }
 
     private var stagedFilesCard: some View {
@@ -263,180 +178,6 @@ struct ContentView: View {
         let ended = appState.activeTransfers.filter { $0.state != .inProgress } + appState.transferHistory
         var seen = Set<String>()
         return ended.filter { seen.insert($0.id).inserted }.sorted { $0.timestamp > $1.timestamp }
-    }
-
-    private var activeTransfersSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Transfers").font(.wlSerif(17))
-                Spacer()
-                Text("SAVED TO DOWNLOADS / WAVELINK").font(.wlMono()).foregroundStyle(.secondary)
-            }
-
-            if runningTransfers.isEmpty && finishedTransfers.isEmpty {
-                Text("Nothing yet. Drop files above, then choose a device.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 18)
-            }
-
-            // Re-draws every second so the timer ticks.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                VStack(spacing: 10) {
-                    ForEach(runningTransfers) { item in runningRow(item) }
-                }
-            }
-
-            if !finishedTransfers.isEmpty {
-                HStack {
-                    Text("RECENT").font(.wlMono()).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("CLEAR") { appState.clearAllTransfers() }
-                        .font(.wlMono())
-                        .buttonStyle(.plain)
-                        .underline()
-                }
-                VStack(spacing: 0) {
-                    ForEach(finishedTransfers.prefix(30)) { item in finishedRow(item) }
-                }
-            }
-        }
-        .wlCard()
-    }
-
-    private func runningRow(_ item: TransferItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("\(item.direction == .sending ? "Sending" : "Receiving") \(item.fileName)")
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Text("\(formatBytes(item.transferredBytes)) / \(formatBytes(item.totalBytes))")
-                    .font(.wlMono(12)).foregroundStyle(.primary.opacity(0.8))
-            }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor))
-                    RoundedRectangle(cornerRadius: 6).fill(Color.primary)
-                        .frame(width: g.size.width * CGFloat(item.fractionComplete))
-                        .animation(.easeOut(duration: 0.6), value: item.fractionComplete)
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary, lineWidth: 1.5)
-                }
-            }
-            .frame(height: 10)
-            HStack {
-                Label {
-                    Text(timerText(item)).font(.wlMono(12, weight: .semibold))
-                } icon: {
-                    Image(systemName: "timer").font(.system(size: 11, weight: .semibold))
-                }
-                Spacer()
-                if canCancel(item) {
-                    Button("Cancel") { MacTransferManager.shared.cancel(id: item.id) }
-                        .buttonStyle(WLButtonStyle())
-                        .controlSize(.small)
-                        .help("Stop this transfer. What arrived so far is deleted on the receiving side.")
-                }
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
-    }
-
-    /// Encrypted (v2) transfers can be stopped; browser and older 1.x transfers cannot yet.
-    private func canCancel(_ item: TransferItem) -> Bool {
-        if item.direction == .sending { return item.id.hasPrefix("v2_") }
-        return item.id.count == 32 && item.id.allSatisfy(\.isHexDigit)
-    }
-
-    private func timerText(_ item: TransferItem) -> String {
-        var t = "\(clockText(item.elapsedSecs)) · \(String(format: "%.1f", item.speedBytesPerSec / 1e6)) MB/s"
-        if let left = item.secsLeft { t += " · ~\(clockText(left)) left" }
-        return t
-    }
-
-    private func finishedRow(_ item: TransferItem) -> some View {
-        let verb = item.direction == .sending ? "Sent" : "Received"
-        let tail: String
-        switch item.state {
-        case .completed:
-            if let took = item.tookSecs {
-                tail = "TOOK \(clockText(took)) · \(String(format: "%.1f", item.speedBytesPerSec / 1e6)) MB/s · VERIFIED"
-            } else { tail = "DONE" }
-        case .cancelled: tail = item.message == nil ? "CANCELLED" : "CANCELLED BY THE OTHER DEVICE"
-        default: tail = "DID NOT FINISH"
-        }
-        return HStack(spacing: 10) {
-            Text(item.state == .completed ? "✓" : "✕").font(.wlMono(12, weight: .bold)).frame(width: 14)
-            Text("\(verb) \(item.fileName)").font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            Text(tail).font(.wlMono()).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .padding(.vertical, 8)
-        .help(item.message ?? "")
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1) }
-    }
-
-    private var radarCard: some View {
-        HStack(spacing: 16) {
-            RadarView().frame(width: 74, height: 74)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(appState.nearbyDevices.isEmpty ? "Looking for devices" : "Ready to send").font(.wlSerif(17))
-                Text("Keep WaveLink open on the other device, on this Wi-Fi.")
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .wlCard()
-    }
-
-    private var nearbyDevicesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Nearby devices").font(.wlSerif(17))
-                Spacer()
-                if !appState.nearbyDevices.isEmpty {
-                    Text("\(appState.nearbyDevices.count) FOUND").font(.wlMono()).foregroundStyle(.secondary)
-                }
-            }
-
-            if appState.nearbyDevices.isEmpty {
-                Text("No devices yet. They appear here when WaveLink is open on them.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(appState.nearbyDevices) { device in
-                        DeviceRow(device: device) {
-                            if !appState.stagedFiles.isEmpty {
-                                appState.sendStagedFilesTo(device: device)
-                            } else {
-                                selectFilesAndSend(to: device)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .wlCard()
-    }
-
-    private var securityBadge: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "lock")
-                .font(.system(size: 17, weight: .medium))
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Encrypted between WaveLink apps").font(.wlSerif(14))
-                Text("TLS 1.3 after a one-time pairing, straight from device to device. Older 1.x apps still connect, without encryption.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .wlCard(dashed: true, padding: 16)
     }
 
     private var ipConnectDialog: some View {
@@ -529,10 +270,4 @@ struct ContentView: View {
         }
     }
 
-    private func formatBytes(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
-    }
 }
