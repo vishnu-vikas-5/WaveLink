@@ -32,6 +32,7 @@ async function api(method, p, body, extra, signal) {
   const crc = (b) => { const t = performance.now(); const c = WLHash.crc32c(b); tCrc += performance.now() - t; return c; };
   const el = () => ({ textContent: "", style: {} });
   const ui = { text: el(), bar: el(), spd: el(), clk: el(), cancelled: false, t0: Date.now() };
+  if (process.env.LANES) ui.lanes = Number(process.env.LANES); // 1 = one piece at a time
   let ok = false;
   const env = { api, readPiece: async (ff, o, l) => ff.slice(o, o + l).arrayBuffer(), size: String, clock: String, finish: () => { ok = true; },
     PIECE: 16 * 1024 * 1024, WLHash: { Sha256: TimedSha, crc32c: crc } };
@@ -40,6 +41,6 @@ async function api(method, p, body, extra, signal) {
   await upload(f, ui);
   const secs = (performance.now() - t0) / 1000;
   const MBs = file.length / 1e6 / secs;
-  console.log(JSON.stringify({ ok, MB: file.length / 1e6, seconds: +secs.toFixed(2), MBps: +MBs.toFixed(1),
+  console.log(JSON.stringify({ ok, lanes: ui.lanes || 3, MB: file.length / 1e6, seconds: +secs.toFixed(2), MBps: +MBs.toFixed(1),
     jsSha256Seconds: +(tHash / 1000).toFixed(2), jsCrcSeconds: +(tCrc / 1000).toFixed(2) }));
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -34,8 +34,8 @@ final class UISnapshotTests: XCTestCase {
                               devices: devices, isTargeted: .constant(false), animate: false) { EmptyView() }
     }
 
-    private func render<V: View>(_ view: V, dark: Bool, name: String) throws -> NSBitmapImageRep {
-        let size = NSSize(width: 1280, height: 800)
+    private func render<V: View>(_ view: V, dark: Bool, name: String, width: CGFloat = 1280) throws -> NSBitmapImageRep {
+        let size = NSSize(width: width, height: 800)
         let host = NSHostingView(rootView: view.environment(\.colorScheme, dark ? .dark : .light).frame(width: size.width, height: size.height))
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: size)
@@ -59,6 +59,11 @@ final class UISnapshotTests: XCTestCase {
         guard let s = c.usingColorSpace(.sRGB) else { return 0 }
         func ch(_ v: CGFloat) -> Double { let x = Double(v); return x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
         return 0.2126 * ch(s.redComponent) + 0.7152 * ch(s.greenComponent) + 0.0722 * ch(s.blueComponent)
+    }
+
+    /// The header at the window's smallest width, with the theme button added.
+    func testHeaderFitsAtMinimumWidth() throws {
+        _ = try render(screen(empty: false), dark: true, name: "mac-dark-narrow", width: 860)
     }
 
     func testMainScreenLightAndDark() throws {

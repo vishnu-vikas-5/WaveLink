@@ -60,6 +60,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import com.vishnu.vtransfer.ui.theme.ThemeChoice
+import com.vishnu.vtransfer.ui.theme.ThemeMode
 
 private var launchLoaderShown = false
 
@@ -168,6 +173,14 @@ fun HomeScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 actions = {
+                    val themeCtx = androidx.compose.ui.platform.LocalContext.current
+                    IconButton(onClick = { ThemeChoice.next(themeCtx) }) {
+                        when (ThemeChoice.mode) {
+                            ThemeMode.AUTO -> Icon(Icons.Filled.BrightnessAuto, contentDescription = "Theme: Auto. Change theme")
+                            ThemeMode.LIGHT -> Icon(Icons.Filled.LightMode, contentDescription = "Theme: Light. Change theme")
+                            ThemeMode.DARK -> Icon(Icons.Filled.DarkMode, contentDescription = "Theme: Dark. Change theme")
+                        }
+                    }
                     IconButton(onClick = { viewModel.refreshNetwork() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh Network")
                     }

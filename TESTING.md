@@ -25,6 +25,8 @@ Windows PC. No speed in this file was measured over Wi-Fi.
 | Browser page cancel deletes the partial upload | **PASS** (`cancel_deletes_the_partial_upload`) | **PASS** (`cancelDeletesThePartialUpload`) | **PASS** (`testCancelDeletesThePartialUpload`) |
 | Browser page upload: the file arrives whole when the connection drops, and the phone hashes each byte once | **PASS** in Node (`webpage/tests/upload.test.js`, runs the page's own `upload()`). Before this fix, a 9.4 MB test file with a drop every third piece was hashed 30.4 MB worth, because each retry hashed again what had already arrived | | |
 | Browser page upload stopped from the app (Cancel on the Mac, PC or Android): page told with 410, partial file deleted | **PASS** (`app_cancel_stops_the_page_and_deletes_the_partial_upload`) | **PASS** (`appCancelStopsThePageAndDeletesThePartialUpload`) | runs in CI (`testAppCancelStopsThePageAndDeletesThePartialUpload`) |
+| Browser page sends three pieces at once: an early piece waits for the one before it, file and SHA-256 come out right; a piece left waiting from a dropped attempt does not write | **PASS** (`pieces_sent_at_once_are_written_in_order`, `a_waiting_piece_gives_up_when_the_page_restarts_the_upload`); page side **PASS** in Node (`upload.test.js`, three at once, with and without drops) | **PASS** (`piecesSentAtOnceAreWrittenInOrder`, `aWaitingPieceGivesUpWhenThePageRestartsTheUpload`) | runs in CI (`testPiecesSentAtOnceAreWrittenInOrder`) |
+| Page's Check speed endpoint keeps nothing; WaveLink icon served for the iPhone home screen | **PASS** (`speed_check_reads_and_keeps_nothing`, `serves_the_wavelink_icon`) | **PASS** (`speedCheckReadsAndKeepsNothing`, `servesTheWaveLinkIcon`) | runs in CI (`testSpeedCheckAndIcon`) |
 | Browser page's own JavaScript SHA-256 and CRC32C | **PASS** in Node (`webpage/tests/hash.test.js`), not in a real browser | | |
 
 What "resume" measured (Rust, 256 MiB file, CI run on 2026-12-24): cut at 30% → resumed with
@@ -79,6 +81,12 @@ is no Wi-Fi at all. A 537 MB file took 9.74 s, **55.1 MB/s**. Of that time, the 
 SHA-256 took 6.19 s and its CRC32C took 1.60 s; reading, sending and the server's writing overlap
 with them. So the page code itself is not what limits an iPhone to 2 to 3 MB/s; the Wi-Fi path
 is. iPhone JavaScript speed was not measured.
+
+Three pieces at once (same machine, loopback, 537 MB, run twice each on 2026-12-25): one at a
+time 61.9 and 60.8 MB/s; three at once 70.9 and 67.3 MB/s. Over loopback the computer is the
+limit, so this only shows that sending three at once costs nothing. Whether it helps over an
+iPhone hotspot or home Wi-Fi was **not measured**: the page's **Check speed** button measures one
+connection against three on the real phone and network, and the page then uses the faster.
 
 ## 3. NOT RUN: iPhone browser page on a real iPhone
 

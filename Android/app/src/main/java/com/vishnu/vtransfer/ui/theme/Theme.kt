@@ -9,6 +9,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -34,9 +40,37 @@ private val DarkColors = darkColorScheme(
     error = WaveError
 )
 
+/** Auto follows the phone's setting; Light and Dark override it. Kept in the app's preferences. */
+enum class ThemeMode { AUTO, LIGHT, DARK }
+
+object ThemeChoice {
+    private const val PREFS = "wavelink_ui"
+    private const val KEY = "theme_mode"
+    var mode by mutableStateOf(ThemeMode.AUTO)
+        private set
+
+    fun load(context: Context) {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        mode = ThemeMode.entries.firstOrNull { it.name == saved } ?: ThemeMode.AUTO
+    }
+
+    /** Auto, then Light, then Dark, then Auto again. */
+    fun next(context: Context) {
+        mode = ThemeMode.entries[(mode.ordinal + 1) % ThemeMode.entries.size]
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+    }
+}
+
+/** True when the app is drawing in dark colours, whatever chose it. */
+val LocalDarkTheme = staticCompositionLocalOf { false }
+
 @Composable
 fun WavelinkTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = when (ThemeChoice.mode) {
+        ThemeMode.AUTO -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    },
     dynamicColor: Boolean = false, // keep brand color consistent by default
     content: @Composable () -> Unit
 ) {
@@ -48,9 +82,11 @@ fun WavelinkTheme(
         else -> LightColors
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = WavelinkTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = WavelinkTypography,
+            content = content
+        )
+    }
 }

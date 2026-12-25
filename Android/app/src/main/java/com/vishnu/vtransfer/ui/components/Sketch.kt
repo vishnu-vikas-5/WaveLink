@@ -5,7 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.vishnu.vtransfer.ui.theme.LocalDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +43,7 @@ object Sketch {
     val ink: Color @Composable get() = MaterialTheme.colorScheme.onSurface
     val muted: Color @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
     val soft: Color @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-    val card: Color @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1E1E21) else Color.White
+    val card: Color @Composable get() = if (LocalDarkTheme.current) Color(0xFF1E1E21) else Color.White
 
     val heading: TextStyle @Composable get() = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = ink)
     val label: TextStyle @Composable get() = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.4.sp, color = muted)
@@ -55,7 +55,7 @@ fun Modifier.sketchCard(dashed: Boolean = false, radius: Dp = 18.dp, shadow: Boo
     val ink = Sketch.ink
     val bg = fill ?: Sketch.card
     // A softer grey shadow in dark mode, like the Mac app; full ink in light mode.
-    val shadowColor = if (isSystemInDarkTheme()) Color(0xFF6B6B6B) else ink
+    val shadowColor = if (LocalDarkTheme.current) Color(0xFF6B6B6B) else ink
     val density = LocalDensity.current
     return this
         .drawBehind {

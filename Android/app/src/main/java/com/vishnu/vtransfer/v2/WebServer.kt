@@ -33,7 +33,7 @@ class WebServer(
     private val deviceName: String,
     private val dir: File,
     private val hooks: WebHooks,
-    /** Returns the bytes of "index.html" or "hash.js". */
+    /** Returns the bytes of "index.html", "hash.js" or "icon.png". */
     private val asset: (String) -> ByteArray?,
     private val preallocator: Preallocator = SetLengthPreallocator
 ) {
@@ -42,6 +42,11 @@ class WebServer(
         private const val TOKEN_TTL = 10 * 60 * 1000L
         private const val SESSION_TTL = 12 * 3600 * 1000L
         private const val MAX_PIECE = 32 * 1024 * 1024 + 1024
+        /** The page may send this many pieces at once on separate connections; they are written in order. */
+        const val PARALLEL = 3
+        private const val PIECE = 16L shl 20
+        private const val AHEAD_LIMIT = (PARALLEL + 1) * 2 * PIECE
+        private const val WAIT_FOR_TURN_MS = 120_000L
         private val rnd = SecureRandom()
         fun randHex(): String = Wire.hex(ByteArray(16).also { rnd.nextBytes(it) })
     }
@@ -52,6 +57,8 @@ class WebServer(
     private class Upload(val name: String, val size: Long, var received: Long, val part: File, val meta: File, val raf: RandomAccessFile, var hasher: MessageDigest?) {
         /** Set by a cancel; a piece still waiting for the lock then stops. */
         var cancelled = false
+        /** Goes up each time the page (re)starts the upload, so pieces left waiting from a dropped attempt give up. */
+        var generation = 0L
     }
 
     private val files = java.util.concurrent.CopyOnWriteArrayList<SharedFile>()
@@ -71,6 +78,7 @@ class WebServer(
 
     private fun discard(u: Upload) = synchronized(u) {
         u.cancelled = true
+        (u as Object).notifyAll()
         try { u.raf.close() } catch (_: Exception) {}
         u.part.delete(); u.meta.delete()
     }
@@ -209,6 +217,9 @@ class WebServer(
         when {
             req.method == "GET" && (p == "/" || p == "/index.html") -> respond(o, 200, "text/html; charset=utf-8", asset("index.html") ?: ByteArray(0))
             req.method == "GET" && p == "/hash.js" -> respond(o, 200, "text/javascript; charset=utf-8", asset("hash.js") ?: ByteArray(0))
+            req.method == "GET" && p in setOf("/icon.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico") -> {
+                drain(i, len); respond(o, 200, "image/png", asset("icon.png") ?: ByteArray(0))
+            }
             req.method == "POST" && p == "/api/session" -> {
                 val token = small().optString("token")
                 val at = tokens.remove(token)
@@ -239,6 +250,12 @@ class WebServer(
                 val f = files.firstOrNull { it.id == id }
                 if (f == null) json(o, 404, JSONObject().put("message", "That file is no longer shared.")) else sendFile(o, f, req.h("range"))
             }
+            req.method == "POST" && p == "/api/speed" -> {
+                // Speed check from the page: read the body and throw it away. Nothing is saved.
+                if (len > MAX_PIECE) { drain(i, len); json(o, 400, JSONObject().put("message", "too large")); return }
+                drain(i, len)
+                json(o, 200, JSONObject().put("ok", true).put("received", len))
+            }
             req.method == "POST" && p == "/api/upload" -> uploadStart(o, small())
             req.method == "PUT" && p.startsWith("/api/upload/") -> {
                 if (len <= 0 || len > MAX_PIECE) { drain(i, len); json(o, 400, JSONObject().put("message", "piece size must be 1 byte to 32 MiB")); return }
@@ -268,7 +285,10 @@ class WebServer(
         val lm = b.optLong("lastModified", 0)
         val id = Wire.hex(Wire.sha256("$name|$size|$lm".toByteArray(Charsets.UTF_8)).copyOf(16))
         if (wasCancelled(id)) { json(o, 410, JSONObject(gone)); return }
-        uploads[id]?.let { json(o, 200, JSONObject().put("id", id).put("received", it.received).put("pieceSize", 16 shl 20)); return }
+        uploads[id]?.let {
+            val got = synchronized(it) { it.generation++; (it as Object).notifyAll(); it.received }
+            json(o, 200, JSONObject().put("id", id).put("received", got).put("pieceSize", PIECE).put("parallel", PARALLEL)); return
+        }
         val part = File(dir, "$name.${id.take(8)}.wlup")
         val meta = File(dir, "$name.${id.take(8)}.wlup.json")
         var received = 0L
@@ -294,7 +314,7 @@ class WebServer(
         val u = Upload(name, size, received, part, meta, raf, if (received == 0L) MessageDigest.getInstance("SHA-256") else null)
         saveMeta(u)
         uploads[id] = u
-        json(o, 200, JSONObject().put("id", id).put("received", received).put("pieceSize", 16 shl 20))
+        json(o, 200, JSONObject().put("id", id).put("received", received).put("pieceSize", PIECE).put("parallel", PARALLEL))
     }
 
     private fun saveMeta(u: Upload) {
@@ -309,8 +329,19 @@ class WebServer(
             return
         }
         synchronized(u) {
-            if (u.cancelled) { json(o, 410, JSONObject(gone)); return }
-            if (offset != u.received || offset + body.size > u.size) { json(o, 409, JSONObject().put("received", u.received)); return }
+            // Wait for the pieces before this one, which are still arriving on other connections.
+            val generation = u.generation
+            val deadline = System.currentTimeMillis() + WAIT_FOR_TURN_MS
+            while (true) {
+                if (u.cancelled) { json(o, 410, JSONObject(gone)); return }
+                if (offset < 0 || offset + body.size > u.size) { json(o, 409, JSONObject().put("received", u.received)); return }
+                if (offset == u.received) break
+                val left = deadline - System.currentTimeMillis()
+                if (offset < u.received || offset - u.received > AHEAD_LIMIT || u.generation != generation || left <= 0) {
+                    json(o, 409, JSONObject().put("received", u.received)); return
+                }
+                (u as Object).wait(minOf(left, 500L))
+            }
             if (crc != (Crc32c.compute(body).toLong() and 0xFFFFFFFFL)) {
                 json(o, 422, JSONObject().put("message", "piece damaged in transit; send it again").put("received", u.received)); return
             }
@@ -326,6 +357,7 @@ class WebServer(
             u.hasher?.update(body)
             u.received += body.size
             saveMeta(u)
+            (u as Object).notifyAll()
             hooks.onUploadProgress(u.name, u.received, u.size)
             json(o, 200, JSONObject().put("received", u.received))
         }

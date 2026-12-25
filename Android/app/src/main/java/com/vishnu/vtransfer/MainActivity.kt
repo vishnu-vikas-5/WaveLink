@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        com.vishnu.vtransfer.ui.theme.ThemeChoice.load(this)
         setContent {
             WavelinkTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

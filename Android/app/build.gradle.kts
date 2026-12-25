@@ -82,7 +82,7 @@ dependencies {
 }
 
 val copyWebPage by tasks.registering(Sync::class) {
-    from(rootProject.file("../webpage")) { include("index.html", "hash.js") }
+    from(rootProject.file("../webpage")) { include("index.html", "hash.js", "icon.png") }
     into(layout.buildDirectory.dir("generated/webpage-assets/webpage"))
 }
 tasks.named("preBuild") { dependsOn(copyWebPage) }

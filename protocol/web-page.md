@@ -29,15 +29,24 @@ mode; it is not built yet.)
 
 ## Sending from the phone (uploads, resumable)
 
-- `POST /api/upload {"name","size","lastModified"}` → `{"id","received","pieceSize"}`.
+- `POST /api/upload {"name","size","lastModified"}` → `{"id","received","pieceSize","parallel"}`.
+  Each call (a resume included) starts a new attempt: pieces still waiting from
+  an earlier attempt give up with `409`.
   The upload id depends only on name, size and lastModified, so reopening the
   page resumes. `507` with a message when there is not enough space
   (size + max(512 MiB, 2% of the volume)); the file is preallocated on accept.
 - `PUT /api/upload/<id>?offset=<n>` with an 8 to 32 MiB body and
   `X-Chunk-CRC32C: <decimal>`. The server checks the CRC, writes at the offset,
-  flushes to disk, then records the new `received`. Pieces must arrive in order:
-  `409 {"received":n}` if `offset` is not the current `received`; `422` if the
-  CRC does not match (the page sends the piece again).
+  flushes to disk, then records the new `received`. The page may send up to
+  `parallel` pieces (3) at once, each on its own connection. Pieces are written
+  in order: a piece whose `offset` is ahead of `received` (by at most 8 pieces)
+  waits up to 120 s for the ones before it. `409 {"received":n}` if `offset` is
+  behind `received`, too far ahead, or the wait ran out; `422` if the CRC does
+  not match (the page sends the piece again).
+- `POST /api/speed` with up to 32 MiB of any bytes: read and thrown away, for the
+  page's Check speed button. → `{"ok":true,"received":n}`. Needs the session.
+- `GET /icon.png` (also `/apple-touch-icon.png`, `/favicon.ico`): WaveLink's
+  icon, for the browser tab and the iPhone home screen. No session needed.
 - `GET /api/upload/<id>` → `{"received":n}`.
 - `POST /api/upload/<id>/finish {"sha256":"…"}`: the server compares the SHA-256
   of the whole file; on a match it renames the part file to its final name

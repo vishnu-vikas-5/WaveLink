@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = self
         UNUserNotificationCenter.current().delegate = self
+        WLTheme.saved.apply()
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {

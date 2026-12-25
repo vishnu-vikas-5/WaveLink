@@ -77,6 +77,7 @@ struct MainScreenBody<Staged: View>: View {
             }
             Spacer()
             HStack(spacing: 12) {
+                WLThemeButton()
                 Button(action: onIPhone) { Label("Connect iPhone", systemImage: "iphone") }
                     .buttonStyle(WLButtonStyle(filled: true))
                     .help("Send and receive with an iPhone: it scans a QR code, no app needed")

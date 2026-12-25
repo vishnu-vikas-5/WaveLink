@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 pub const PORT: u16 = 52345;
 pub const PAGE: &str = include_str!("../../../webpage/index.html");
 pub const HASH_JS: &str = include_str!("../../../webpage/hash.js");
+/// WaveLink's icon for the browser tab and the iPhone home screen.
+pub const ICON_PNG: &[u8] = include_bytes!("../../../webpage/icon.png");
 const TOKEN_TTL: Duration = Duration::from_secs(10 * 60);
 const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
 const MAX_PIECE: usize = 32 * 1024 * 1024 + 1024;
@@ -52,6 +54,9 @@ struct Upload {
     meta: PathBuf,
     file: File,
     hasher: Option<Sha256>, // valid while hashed == received
+    /// Goes up each time the page starts (or restarts) the upload, so pieces still waiting
+    /// from a dropped attempt give up instead of writing.
+    generation: u64,
 }
 
 pub struct WebServer {
@@ -68,6 +73,14 @@ pub struct WebServer {
 }
 
 const CANCEL_MEMORY: Duration = Duration::from_secs(180);
+
+/// The page may send this many pieces at once over separate connections (more streams fill a
+/// Wi-Fi or hotspot link better than one). Pieces are still written in order: a piece that
+/// arrives early waits here for the one before it.
+pub const PARALLEL: u64 = 3;
+const PIECE: u64 = 16 * 1024 * 1024;
+const AHEAD_LIMIT: u64 = (PARALLEL + 1) * 2 * PIECE;
+const WAIT_FOR_TURN: Duration = Duration::from_secs(120);
 
 /// Closes an upload's file and deletes what arrived. Waits for a piece being written to finish.
 fn discard_upload(arc: Arc<Mutex<Upload>>) {
@@ -224,6 +237,10 @@ impl WebServer {
         match (req.method.as_str(), path.as_str()) {
             ("GET", "/") | ("GET", "/index.html") => respond(w, 200, "text/html; charset=utf-8", PAGE.as_bytes()),
             ("GET", "/hash.js") => respond(w, 200, "text/javascript; charset=utf-8", HASH_JS.as_bytes()),
+            ("GET", "/icon.png") | ("GET", "/apple-touch-icon.png") | ("GET", "/apple-touch-icon-precomposed.png") | ("GET", "/favicon.ico") => {
+                drain(r, len)?;
+                respond(w, 200, "image/png", ICON_PNG)
+            }
             ("POST", "/api/session") => {
                 let body = small_body(r)?;
                 let token = body["token"].as_str().unwrap_or("");
@@ -282,6 +299,15 @@ impl WebServer {
                     None => json_resp(w, 404, &json!({"message": "That file is no longer shared."})),
                 }
             }
+            ("POST", "/api/speed") => {
+                // Speed check from the page: read the body and throw it away. Nothing is saved.
+                if len > MAX_PIECE {
+                    drain(r, len)?;
+                    return json_resp(w, 400, &json!({"message": "too large"}));
+                }
+                drain(r, len)?;
+                json_resp(w, 200, &json!({"ok": true, "received": len}))
+            }
             ("POST", "/api/upload") => {
                 let body = small_body(r)?;
                 self.upload_start(w, &body)
@@ -339,8 +365,9 @@ impl WebServer {
             return json_resp(w, 410, &json!({"message": "Cancelled on the other device."}));
         }
         if let Some(u) = self.uploads.lock().unwrap().get(&id) {
-            let u = u.lock().unwrap();
-            return json_resp(w, 200, &json!({"id": id, "received": u.received, "pieceSize": 16 * 1024 * 1024}));
+            let mut u = u.lock().unwrap();
+            u.generation += 1;
+            return json_resp(w, 200, &json!({"id": id, "received": u.received, "pieceSize": PIECE, "parallel": PARALLEL}));
         }
         let part = self.dir.join(format!("{name}.{}.wlup", &id[..8]));
         let meta = self.dir.join(format!("{name}.{}.wlup.json", &id[..8]));
@@ -373,10 +400,10 @@ impl WebServer {
             f.set_len(size)?;
             f
         };
-        let mut u = Upload { name, size, received, part, meta, file, hasher: if received == 0 { Some(Sha256::new()) } else { None } };
+        let mut u = Upload { name, size, received, part, meta, file, hasher: if received == 0 { Some(Sha256::new()) } else { None }, generation: 0 };
         save_meta(&mut u)?;
         self.uploads.lock().unwrap().insert(id.clone(), Arc::new(Mutex::new(u)));
-        json_resp(w, 200, &json!({"id": id, "received": received, "pieceSize": 16 * 1024 * 1024}))
+        json_resp(w, 200, &json!({"id": id, "received": received, "pieceSize": PIECE, "parallel": PARALLEL}))
     }
 
     fn upload_piece(&self, w: &mut TcpStream, id: &str, offset: u64, crc: Option<u32>, body: &[u8]) -> std::io::Result<()> {
@@ -386,10 +413,31 @@ impl WebServer {
             }
             return json_resp(w, 404, &json!({"message": "unknown upload; start again"}));
         };
-        let mut u = u.lock().unwrap();
-        if offset != u.received || offset + body.len() as u64 > u.size {
-            return json_resp(w, 409, &json!({"received": u.received}));
-        }
+        let arc = u;
+        let generation = arc.lock().unwrap().generation;
+        let deadline = Instant::now() + WAIT_FOR_TURN;
+        // Wait for the pieces before this one, which are still arriving on other connections.
+        let mut u = loop {
+            let u = arc.lock().unwrap();
+            if offset + body.len() as u64 > u.size {
+                return json_resp(w, 409, &json!({"received": u.received}));
+            }
+            if offset == u.received {
+                break u;
+            }
+            if offset < u.received || offset - u.received > AHEAD_LIMIT || u.generation != generation || Instant::now() > deadline {
+                return json_resp(w, 409, &json!({"received": u.received}));
+            }
+            drop(u);
+            let still = self.uploads.lock().unwrap().get(id).map(|a| Arc::ptr_eq(a, &arc)).unwrap_or(false);
+            if !still {
+                if self.was_cancelled(id) {
+                    return json_resp(w, 410, &json!({"message": "Cancelled on the other device."}));
+                }
+                return json_resp(w, 404, &json!({"message": "unknown upload; start again"}));
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        };
         if crc != Some(crate::frame::crc32c(body)) {
             return json_resp(w, 422, &json!({"message": "piece damaged in transit; send it again", "received": u.received}));
         }

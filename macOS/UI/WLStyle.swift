@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // The hand-sketched look shared with the website and the other apps: ink borders,
 // an offset shadow, serif headings, mono labels. Colours follow light and dark mode.
@@ -165,5 +166,57 @@ struct WLLaunchLoader: View {
             start = Date()
             if reduceMotion { done = true }
         }
+    }
+}
+
+
+// MARK: - Theme choice
+
+/// Auto follows the Mac's setting; Light and Dark override it for every WaveLink window.
+enum WLTheme: String, CaseIterable {
+    case auto, light, dark
+
+    static let key = "wl-theme"
+
+    var title: String {
+        switch self { case .auto: return "Auto"; case .light: return "Light"; case .dark: return "Dark" }
+    }
+    var symbol: String {
+        switch self { case .auto: return "circle.lefthalf.filled"; case .light: return "sun.max"; case .dark: return "moon" }
+    }
+    var next: WLTheme {
+        let all = WLTheme.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+
+    static var saved: WLTheme { WLTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .auto }
+
+    /// Sets the whole app's appearance. Setting NSApp.appearance (rather than
+    /// preferredColorScheme) also covers sheets and Settings, and goes back to Auto cleanly.
+    func apply() {
+        switch self {
+        case .auto: NSApp?.appearance = nil
+        case .light: NSApp?.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp?.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+/// Header button that steps Auto, Light, Dark.
+struct WLThemeButton: View {
+    @AppStorage(WLTheme.key) private var raw = WLTheme.auto.rawValue
+
+    var body: some View {
+        let theme = WLTheme(rawValue: raw) ?? .auto
+        Button {
+            let n = theme.next
+            raw = n.rawValue
+            n.apply()
+        } label: {
+            Label(theme.title, systemImage: theme.symbol)
+        }
+        .buttonStyle(WLButtonStyle())
+        .help("Theme: \(theme.title). Click to change")
+        .accessibilityLabel("Theme: \(theme.title). Change theme")
     }
 }

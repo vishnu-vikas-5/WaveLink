@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WaveLink</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="theme-early.js"></script>
 </head>
 <body>
   <!-- Launch loader: counts 0 to 100 while the app gets ready, then fades out (see motion.js). -->
   <div id="wl-loader" aria-hidden="true">
-    <svg width="300" height="117" viewBox="0 0 360 140" fill="none" stroke="#1A1A1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <svg width="300" height="117" viewBox="0 0 360 140" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
       <rect x="18" y="34" width="50" height="86" rx="10"/><path d="M38 110h10"/>
       <rect x="266" y="44" width="76" height="52" rx="5"/><path d="M252 106h104"/>
       <path class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
-      <rect class="wl-pkt" x="-6" y="-4" width="12" height="8" rx="2" fill="#1A1A1A" stroke="none"/>
-      <rect class="wl-pkt wl-pkt2" x="-6" y="-4" width="12" height="8" rx="2" fill="#1A1A1A" stroke="none"/>
+      <rect class="wl-pkt" x="-6" y="-4" width="12" height="8" rx="2" fill="currentColor" stroke="none"/>
+      <rect class="wl-pkt wl-pkt2" x="-6" y="-4" width="12" height="8" rx="2" fill="currentColor" stroke="none"/>
     </svg>
     <div class="wl-count"><span id="wl-num">0</span><span class="pct">%</span></div>
     <div class="wl-bar"><div id="wl-fill"></div></div>
@@ -23,13 +24,16 @@
 
   <header class="top">
     <div class="brand">
-      <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="5" height="10" rx="1.5"/><rect x="15" y="8" width="7" height="6" rx="1"/><path d="M14 16h9"/><path d="M8 12c2 2 3-2 5 0"/></svg></div>
+      <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="5" height="10" rx="1.5"/><rect x="15" y="8" width="7" height="6" rx="1"/><path d="M14 16h9"/><path d="M8 12c2 2 3-2 5 0"/></svg></div>
       <div>
         <h1>WaveLink</h1>
         <span class="mono" id="me"></span>
       </div>
     </div>
+    <div class="right">
+    <button id="theme" aria-label="Change theme">Auto</button>
     <button id="webQr" class="primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Connect iPhone</button>
+    </div>
   </header>
 
   <section id="notice" class="card notice hidden"><p id="noticeText"></p><button id="noticeOk">OK</button></section>
@@ -43,7 +47,7 @@
   <main class="grid">
     <div class="col" data-stagger>
       <section id="drop" class="drop">
-        <div class="ring"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></div>
+        <div class="ring"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></div>
         <p class="serif big">Drop files to send</p>
         <p class="small">or choose a device and pick files · any size, checked before it is saved</p>
         <p class="small strong" id="pendingFiles"></p>
@@ -70,7 +74,7 @@
       <section class="card">
         <div class="head"><h2>Nearby devices</h2><span class="mono" id="peerCount"></span></div>
         <div id="noPeers" class="radar">
-          <svg width="64" height="64" viewBox="0 0 80 80" fill="none" stroke="#1A1A1A" aria-hidden="true"><circle class="spin" cx="40" cy="40" r="36" stroke-dasharray="4 4" opacity=".5"/><circle cx="40" cy="40" r="24" stroke-dasharray="3 4" opacity=".6"/><circle cx="40" cy="40" r="10" stroke-width="1.5"/><circle cx="40" cy="40" r="3" fill="#1A1A1A"/></svg>
+          <svg width="64" height="64" viewBox="0 0 80 80" fill="none" stroke="currentColor" aria-hidden="true"><circle class="spin" cx="40" cy="40" r="36" stroke-dasharray="4 4" opacity=".5"/><circle cx="40" cy="40" r="24" stroke-dasharray="3 4" opacity=".6"/><circle cx="40" cy="40" r="10" stroke-width="1.5"/><circle cx="40" cy="40" r="3" fill="currentColor"/></svg>
           <div><p class="serif">Looking for devices</p><p class="small">Keep WaveLink open on the other device, on this Wi-Fi.</p></div>
         </div>
         <ul id="peers" class="list"></ul>
@@ -86,7 +90,7 @@
       </section>
 
       <section class="lock">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         <div><p class="serif">Encrypted between WaveLink apps</p><p class="small">TLS 1.3 after a one-time pairing.</p>
           <label class="small"><input type="checkbox" id="autostart"> Start WaveLink when I sign in</label></div>
       </section>

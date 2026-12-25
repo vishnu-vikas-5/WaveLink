@@ -7,6 +7,7 @@
   <meta name="description" content="Send large files between Mac, Windows, Android and iPhone over your own Wi-Fi. No cloud, no accounts, no internet needed. Encrypted between WaveLink apps and checked before it is saved.">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="stylesheet" href="/styles.css">
+  <script>try{var t=localStorage.getItem("wl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <noscript><style>#wl-loader{display:none}.wl-loading body{overflow:auto}</style></noscript>
 </head>
 <body>
@@ -44,6 +45,7 @@
         <span><b>WaveLink</b><small>FILES OVER YOUR OWN WI-FI</small></span>
       </a>
       <nav>
+        <button type="button" class="btn theme-btn" aria-label="Change theme">Theme</button>
         <a class="btn" href="/#twenty-gb">Will 20 GB make it?</a>
         <a class="btn solid" href="/download">Download</a>
       </nav>
@@ -162,6 +164,7 @@
       <p><a href="https://github.com/vishnu-vikas-5/WaveLink">Source code on GitHub</a></p>
     </footer>
   </div>
+  <script src="/theme.js"></script>
   <script src="/motion.js"></script>
 </body>
 </html>

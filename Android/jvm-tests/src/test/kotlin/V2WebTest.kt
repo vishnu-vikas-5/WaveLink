@@ -136,4 +136,69 @@ class V2WebTest {
         assertEquals(410, http(port, "PUT", "/api/upload/$id?offset=1000000", hc, piece).code)
         assertEquals(410, http(port, "POST", "/api/upload", h, meta).code)
     }
+
+    private fun crcOf(b: ByteArray) = (Crc32c.compute(b).toLong() and 0xFFFFFFFFL).toString()
+
+    @Test fun piecesSentAtOnceAreWrittenInOrder() {
+        val dir = tmp()
+        val (srv, port) = server(dir, true)
+        val s = session(srv, port)
+        val h = mapOf("X-WaveLink-Session" to s)
+        val data = ByteArray(3_000_000) { ((it * 2246822519L) ushr 23).toByte() }
+        val meta = JSONObject().put("name", "par.bin").put("size", data.size).put("lastModified", 7).toString().toByteArray()
+        val st = http(port, "POST", "/api/upload", h, meta).json
+        assertEquals(3, st.getInt("parallel"))
+        val id = st.getString("id")
+        val p = 1_000_000
+        val codes = IntArray(3)
+        // Last piece first, then the middle one, then the first.
+        val threads = listOf(2 to 0L, 1 to 150L, 0 to 300L).map { (k, delay) ->
+            Thread {
+                Thread.sleep(delay)
+                val piece = data.copyOfRange(k * p, (k + 1) * p)
+                codes[k] = http(port, "PUT", "/api/upload/$id?offset=${k * p}", h + ("X-Chunk-CRC32C" to crcOf(piece)), piece).code
+            }.also { it.start() }
+        }
+        threads.forEach { it.join() }
+        assertArrayEquals(intArrayOf(200, 200, 200), codes)
+        val sha = Wire.hex(MessageDigest.getInstance("SHA-256").digest(data))
+        assertTrue(http(port, "POST", "/api/upload/$id/finish", h, JSONObject().put("sha256", sha).toString().toByteArray()).json.getBoolean("ok"))
+        assertArrayEquals(data, File(dir, "par.bin").readBytes())
+    }
+
+    @Test fun aWaitingPieceGivesUpWhenThePageRestartsTheUpload() {
+        val dir = tmp()
+        val (srv, port) = server(dir, true)
+        val s = session(srv, port)
+        val h = mapOf("X-WaveLink-Session" to s)
+        val meta = JSONObject().put("name", "gen.bin").put("size", 2_000_000).put("lastModified", 9).toString().toByteArray()
+        val id = http(port, "POST", "/api/upload", h, meta).json.getString("id")
+        val piece = ByteArray(1_000_000) { 5 }
+        var code = 0
+        val early = Thread { code = http(port, "PUT", "/api/upload/$id?offset=1000000", h + ("X-Chunk-CRC32C" to crcOf(piece)), piece).code }.also { it.start() }
+        Thread.sleep(200)
+        assertEquals(0, http(port, "POST", "/api/upload", h, meta).json.getInt("received"))
+        early.join()
+        assertEquals(409, code)
+        assertEquals(409, http(port, "PUT", "/api/upload/$id?offset=${1L shl 30}", h + ("X-Chunk-CRC32C" to crcOf(byteArrayOf(1))), byteArrayOf(1)).code)
+    }
+
+    @Test fun speedCheckReadsAndKeepsNothing() {
+        val dir = tmp()
+        val (srv, port) = server(dir, true)
+        val s = session(srv, port)
+        assertEquals(401, http(port, "POST", "/api/speed", body = ByteArray(1000)).code)
+        val r = http(port, "POST", "/api/speed", mapOf("X-WaveLink-Session" to s), ByteArray(4_000_000))
+        assertEquals(200, r.code)
+        assertEquals(4_000_000, r.json.getInt("received"))
+        assertEquals(0, dir.listFiles()?.size ?: 0)
+    }
+
+    @Test fun servesTheWaveLinkIcon() {
+        val (_, port) = server(tmp(), true)
+        val r = http(port, "GET", "/apple-touch-icon.png")
+        assertEquals(200, r.code)
+        assertTrue(r.headers.contains("image/png", ignoreCase = true))
+        assertTrue(r.body.size > 1000 && r.body[1] == 'P'.code.toByte())
+    }
 }

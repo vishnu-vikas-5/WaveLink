@@ -206,4 +206,50 @@ final class V2WebTests: XCTestCase {
         XCTAssertEqual(try http(port, "PUT", "/api/upload/\(id)?offset=1000000", good, piece).code, 410)
         XCTAssertEqual(try http(port, "POST", "/api/upload", h, meta).code, 410)
     }
+
+    func testPiecesSentAtOnceAreWrittenInOrder() throws {
+        let dir = tmpDir()
+        let (srv, port) = try server(dir, allow: true)
+        let s = try session(srv, port)
+        let h = ["X-WaveLink-Session": s]
+        let data = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: (UInt64($0) &* 2246822519) >> 23) })
+        let st = try http(port, "POST", "/api/upload", h, jsonBody(["name": "par.bin", "size": data.count, "lastModified": 7])).json
+        XCTAssertEqual(st["parallel"] as? Int, 3)
+        let id = st["id"] as! String
+        let p = 1_000_000
+        var codes = [Int](repeating: 0, count: 3)
+        let lock = NSLock()
+        let group = DispatchGroup()
+        // Last piece first, then the middle one, then the first.
+        for (k, delay) in [(2, 0.0), (1, 0.15), (0, 0.3)] {
+            group.enter()
+            DispatchQueue.global().async {
+                Thread.sleep(forTimeInterval: delay)
+                let piece = data.subdata(in: k * p..<(k + 1) * p)
+                var hh = h; hh["X-Chunk-CRC32C"] = String(CRC32C.compute(piece))
+                let code = (try? self.http(port, "PUT", "/api/upload/\(id)?offset=\(k * p)", hh, piece).code) ?? -1
+                lock.withLock { codes[k] = code }
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 30), .success)
+        XCTAssertEqual(codes, [200, 200, 200])
+        let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(try http(port, "POST", "/api/upload/\(id)/finish", h, jsonBody(["sha256": sha])).json["ok"] as? Bool, true)
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("par.bin")), data)
+    }
+
+    func testSpeedCheckAndIcon() throws {
+        let dir = tmpDir()
+        let (srv, port) = try server(dir, allow: true)
+        let s = try session(srv, port)
+        XCTAssertEqual(try http(port, "POST", "/api/speed", [:], Data(count: 1000)).code, 401)
+        let r = try http(port, "POST", "/api/speed", ["X-WaveLink-Session": s], Data(count: 4_000_000))
+        XCTAssertEqual(r.code, 200)
+        XCTAssertEqual(r.json["received"] as? Int, 4_000_000)
+        XCTAssertEqual(((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).count, 0)
+        let icon = try http(port, "GET", "/apple-touch-icon.png")
+        XCTAssertEqual(icon.code, 200)
+        XCTAssertGreaterThan(icon.body.count, 1000)
+    }
 }

@@ -20,6 +20,12 @@ final class V2WebServer: @unchecked Sendable {
     static let sessionTTL: TimeInterval = 12 * 3600
     static let maxPiece = 32 * 1024 * 1024 + 1024
     static let pieceSize = 16 << 20
+    /// The page may send this many pieces at once on separate connections (more streams fill a
+    /// Wi-Fi or hotspot link better than one). They are still written in order: a piece that
+    /// arrives early waits for the one before it.
+    static let parallel = 3
+    static let aheadLimit = UInt64((parallel + 1) * 2 * pieceSize)
+    static let waitForTurn: TimeInterval = 120
 
     struct SharedFile { let id: String; let url: URL; let name: String; let size: UInt64 }
 
@@ -29,7 +35,10 @@ final class V2WebServer: @unchecked Sendable {
         var hasher: SHA256?
         /// Set by the app's Cancel button; a piece still waiting for the lock then stops.
         var cancelled = false
-        let lock = NSLock()
+        /// Goes up each time the page (re)starts the upload, so pieces left waiting from a
+        /// dropped attempt give up instead of writing.
+        var generation: UInt64 = 0
+        let lock = NSCondition()
         init(name: String, size: UInt64, received: UInt64, part: URL, meta: URL, fd: Int32, hasher: SHA256?) {
             self.name = name; self.size = size; self.received = received; self.part = part; self.meta = meta; self.fd = fd; self.hasher = hasher
         }
@@ -185,6 +194,7 @@ final class V2WebServer: @unchecked Sendable {
         for (_, u) in found {
             u.lock.withLock {
                 u.cancelled = true
+                u.lock.broadcast()
                 close(u.fd)
                 try? FileManager.default.removeItem(at: u.part)
                 try? FileManager.default.removeItem(at: u.meta)
@@ -365,6 +375,10 @@ final class V2WebServer: @unchecked Sendable {
         if m == "GET" && p == "/hash.js" {
             return respond(fd, 200, "text/javascript; charset=utf-8", asset("hash.js") ?? Data())
         }
+        if m == "GET" && ["/icon.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"].contains(p) {
+            r.drain(len)
+            return respond(fd, 200, "image/png", asset("icon.png") ?? Data())
+        }
         if m == "POST" && p == "/api/session" {
             let token = small()["token"] as? String ?? ""
             let ok = locked { () -> Bool in
@@ -415,6 +429,12 @@ final class V2WebServer: @unchecked Sendable {
             }
             return sendFile(fd, f, req.h("range"))
         }
+        if m == "POST" && p == "/api/speed" {
+            // Speed check from the page: read the body and throw it away. Nothing is saved.
+            r.drain(len)
+            if len > V2WebServer.maxPiece { return json(fd, 400, ["message": "too large"]) }
+            return json(fd, 200, ["ok": true, "received": len])
+        }
         if m == "POST" && p == "/api/upload" { return uploadStart(fd, small()) }
         if m == "PUT" && p.hasPrefix("/api/upload/") {
             guard len > 0, len <= V2WebServer.maxPiece else {
@@ -433,6 +453,7 @@ final class V2WebServer: @unchecked Sendable {
             if let u = locked({ uploads.removeValue(forKey: id) }) {
                 u.lock.withLock {
                     u.cancelled = true
+                    u.lock.broadcast()
                     close(u.fd)
                     try? FileManager.default.removeItem(at: u.part)
                     try? FileManager.default.removeItem(at: u.meta)
@@ -553,7 +574,8 @@ final class V2WebServer: @unchecked Sendable {
         let id = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
         if wasCancelled(id) { return json(fd, 410, ["message": "Cancelled on the other device."]) }
         if let u = locked({ uploads[id] }) {
-            return json(fd, 200, ["id": id, "received": u.lock.withLock { u.received }, "pieceSize": V2WebServer.pieceSize])
+            let got: UInt64 = u.lock.withLock { u.generation += 1; u.lock.broadcast(); return u.received }
+            return json(fd, 200, ["id": id, "received": got, "pieceSize": V2WebServer.pieceSize, "parallel": V2WebServer.parallel])
         }
         let part = dir.appendingPathComponent("\(name).\(id.prefix(8)).wlup")
         let meta = dir.appendingPathComponent("\(name).\(id.prefix(8)).wlup.json")
@@ -583,7 +605,7 @@ final class V2WebServer: @unchecked Sendable {
         let u = Upload(name: name, size: size, received: received, part: part, meta: meta, fd: pfd, hasher: received == 0 ? SHA256() : nil)
         saveMeta(u)
         locked { uploads[id] = u }
-        return json(fd, 200, ["id": id, "received": received, "pieceSize": V2WebServer.pieceSize])
+        return json(fd, 200, ["id": id, "received": received, "pieceSize": V2WebServer.pieceSize, "parallel": V2WebServer.parallel])
     }
 
     private func uploadPiece(_ fd: Int32, _ id: String, _ offset: UInt64?, _ crc: UInt32?, _ body: Data) -> Bool {
@@ -593,9 +615,18 @@ final class V2WebServer: @unchecked Sendable {
         }
         u.lock.lock()
         defer { u.lock.unlock() }
-        if u.cancelled { return json(fd, 410, ["message": "Cancelled on the other device."]) }
-        guard let offset = offset, offset == u.received, offset + UInt64(body.count) <= u.size else {
-            return json(fd, 409, ["received": u.received])
+        guard let offset = offset else { return json(fd, 409, ["received": u.received]) }
+        // Wait for the pieces before this one, which are still arriving on other connections.
+        let generation = u.generation
+        let deadline = Date().addingTimeInterval(V2WebServer.waitForTurn)
+        while true {
+            if u.cancelled { return json(fd, 410, ["message": "Cancelled on the other device."]) }
+            if offset + UInt64(body.count) > u.size { return json(fd, 409, ["received": u.received]) }
+            if offset == u.received { break }
+            if offset < u.received || offset - u.received > V2WebServer.aheadLimit || u.generation != generation || Date() >= deadline {
+                return json(fd, 409, ["received": u.received])
+            }
+            _ = u.lock.wait(until: min(deadline, Date().addingTimeInterval(0.5)))
         }
         guard crc == CRC32C.compute(body) else {
             return json(fd, 422, ["message": "piece damaged in transit; send it again", "received": u.received])
@@ -611,6 +642,7 @@ final class V2WebServer: @unchecked Sendable {
         guard wrote else { return json(fd, 507, ["message": "Could not write the file (the Mac may be out of space)."]) }
         u.hasher?.update(data: body)
         u.received += UInt64(body.count)
+        u.lock.broadcast()
         saveMeta(u)
         hooks?.onUploadProgress(name: u.name, received: u.received, total: u.size)
         return json(fd, 200, ["received": u.received])

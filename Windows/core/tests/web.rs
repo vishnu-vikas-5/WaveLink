@@ -237,3 +237,78 @@ fn app_cancel_stops_the_page_and_deletes_the_partial_upload() {
     assert_eq!(put(addr, &s, &id, 1_000_000, &data, wavelink_core::frame::crc32c(&data)).code, 410);
     assert_eq!(http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()).code, 410);
 }
+
+#[test]
+fn pieces_sent_at_once_are_written_in_order() {
+    // The page sends up to three pieces at a time on separate connections. A piece that
+    // arrives before the one ahead of it waits its turn; the file and its hash come out right.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let (srv, addr) = start(dir.clone(), true);
+    let s = session(&srv, addr);
+    let data: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2246822519) >> 23) as u8).collect();
+    let meta = json!({"name": "par.bin", "size": data.len(), "lastModified": 7}).to_string();
+    let st = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()));
+    assert_eq!(st["parallel"], 3);
+    let id = st["id"].as_str().unwrap().to_string();
+    let p = 1_000_000;
+    let mut handles = Vec::new();
+    // Last piece first, then the middle one, then the first.
+    for (k, delay) in [(2usize, 0u64), (1, 150), (0, 300)] {
+        let (s, id, piece) = (s.clone(), id.clone(), data[k * p..(k + 1) * p].to_vec());
+        handles.push(std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            put(addr, &s, &id, k * p, &piece, wavelink_core::frame::crc32c(&piece)).code
+        }));
+    }
+    for h in handles {
+        assert_eq!(h.join().unwrap(), 200);
+    }
+    let fin = js(&http(addr, "POST", &format!("/api/upload/{id}/finish"), &[("X-WaveLink-Session", &s)], json!({"sha256": sha_hex(&data)}).to_string().as_bytes()));
+    assert_eq!(fin["ok"], true);
+    assert_eq!(std::fs::read(dir.join("par.bin")).unwrap(), data);
+}
+
+#[test]
+fn a_waiting_piece_gives_up_when_the_page_restarts_the_upload() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let (srv, addr) = start(dir.clone(), true);
+    let s = session(&srv, addr);
+    let data = vec![5u8; 2_000_000];
+    let meta = json!({"name": "gen.bin", "size": data.len(), "lastModified": 9}).to_string();
+    let id = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()))["id"].as_str().unwrap().to_string();
+    let (s2, id2, piece) = (s.clone(), id.clone(), data[1_000_000..].to_vec());
+    let early = std::thread::spawn(move || put(addr, &s2, &id2, 1_000_000, &piece, wavelink_core::frame::crc32c(&piece)).code);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    // The connection dropped and the page started over: the old waiting piece must not write.
+    let st = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()));
+    assert_eq!(st["received"], 0);
+    assert_eq!(early.join().unwrap(), 409);
+    // Pieces too far ahead are refused straight away.
+    assert_eq!(put(addr, &s, &id, 1 << 30, &[1], wavelink_core::frame::crc32c(&[1])).code, 409);
+}
+
+#[test]
+fn speed_check_reads_and_keeps_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let (srv, addr) = start(dir.clone(), true);
+    let s = session(&srv, addr);
+    assert_eq!(http(addr, "POST", "/api/speed", &[], &[0u8; 1000]).code, 401, "needs the session");
+    let r = http(addr, "POST", "/api/speed", &[("X-WaveLink-Session", &s)], &vec![0u8; 4_000_000]);
+    assert_eq!(r.code, 200);
+    assert_eq!(js(&r)["received"], 4_000_000);
+    let n = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(n, 0, "nothing saved");
+}
+
+#[test]
+fn serves_the_wavelink_icon() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_srv, addr) = start(tmp.path().join("in"), true);
+    let r = http(addr, "GET", "/apple-touch-icon.png", &[], b"");
+    assert_eq!(r.code, 200);
+    assert!(r.headers.to_lowercase().contains("image/png"));
+    assert_eq!(&r.body[1..4], b"PNG");
+}
