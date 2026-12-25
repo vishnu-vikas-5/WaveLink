@@ -134,7 +134,11 @@ python3 tools/embed_webpage.py
 - No secrets, API keys or accounts anywhere. The release workflow uses only the built-in
   `GITHUB_TOKEN` to create a **draft** release.
 
-## iPhone Personal Hotspot (NOT RUN)
+## iPhone Personal Hotspot (PARTLY RUN)
+
+Result so far, 2026-12-25: tested by the owner on a real iPhone with a Mac joined to the iPhone's hotspot.
+The iPhone page connects (steps 1 to 3, page opening). Not yet recorded: the iOS version, whether the code used
+IPv6, a download and upload, the speed, and step 4 (Android as the hotspot).
 
 Needs a real iPhone. Record the iOS version.
 
