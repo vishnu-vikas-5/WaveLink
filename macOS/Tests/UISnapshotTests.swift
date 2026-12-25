@@ -12,13 +12,16 @@ final class UISnapshotTests: XCTestCase {
         var a = TransferItem(id: "v2_1", fileName: "Trip-footage.mov", direction: .sending, peerName: "Pixel 8",
                              totalBytes: 20_000_000_000, transferredBytes: 12_400_000_000, state: .inProgress, speedBytesPerSec: 49_200_000)
         a.startedAt = Date().addingTimeInterval(-252)
+        var w = TransferItem(id: "web-Dune.mkv", fileName: "Dune.mkv", direction: .receiving, peerName: "iPhone",
+                             totalBytes: 6_910_000_000, transferredBytes: 151_000_000, state: .inProgress, speedBytesPerSec: 1_900_000)
+        w.startedAt = Date().addingTimeInterval(-192)
         var b = TransferItem(id: "web-r", fileName: "Report.pdf", direction: .receiving, peerName: "iPhone",
                              totalBytes: 1_200_000_000, transferredBytes: 1_200_000_000, state: .completed, speedBytesPerSec: 31_600_000)
         b.tookSecs = 38
         var c = TransferItem(id: "v2_2", fileName: "Photos.zip", direction: .sending, peerName: "Study PC",
                              totalBytes: 900_000_000, transferredBytes: 300_000_000, state: .cancelled)
         c.tookSecs = 12
-        return ([a], [b, c])
+        return ([a, w], [b, c])
     }
 
     private func screen(empty: Bool) -> some View {

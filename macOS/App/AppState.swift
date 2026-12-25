@@ -98,8 +98,9 @@ public final class AppState: ObservableObject {
         self.stagedFiles = []
     }
 
+    /// Clears the finished list. Transfers still running stay.
     public func clearAllTransfers() {
-        self.activeTransfers.removeAll()
+        self.activeTransfers.removeAll { $0.state != .inProgress }
         self.transferHistory.removeAll()
         MacTransferManager.shared.clearTransfers()
         TransferHistoryStore.shared.clearHistory()

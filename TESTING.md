@@ -24,6 +24,7 @@ Windows PC. No speed in this file was measured over Wi-Fi.
 | Cancel: the sender stops and the receiver deletes the partial files | **PASS** (`cancel_stops_the_sender_and_the_receiver_deletes_partial_files`, `receiver_cancel_stops_the_sender_and_leaves_nothing`) | **PASS** (`V2InteropTest.senderCancelDeletesPartialFiles`, `receiverCancelStopsSenderAndDeletesPartialFiles`) | **PASS** (`V2InteropTests`: Swift sender cancels to the Rust receiver, Rust sender cancels to the Swift receiver) |
 | Browser page cancel deletes the partial upload | **PASS** (`cancel_deletes_the_partial_upload`) | **PASS** (`cancelDeletesThePartialUpload`) | **PASS** (`testCancelDeletesThePartialUpload`) |
 | Browser page upload: the file arrives whole when the connection drops, and the phone hashes each byte once | **PASS** in Node (`webpage/tests/upload.test.js`, runs the page's own `upload()`). Before this fix, a 9.4 MB test file with a drop every third piece was hashed 30.4 MB worth, because each retry hashed again what had already arrived | | |
+| Browser page upload stopped from the app (Cancel on the Mac, PC or Android): page told with 410, partial file deleted | **PASS** (`app_cancel_stops_the_page_and_deletes_the_partial_upload`) | **PASS** (`appCancelStopsThePageAndDeletesThePartialUpload`) | runs in CI (`testAppCancelStopsThePageAndDeletesThePartialUpload`) |
 | Browser page's own JavaScript SHA-256 and CRC32C | **PASS** in Node (`webpage/tests/hash.test.js`), not in a real browser | | |
 
 What "resume" measured (Rust, 256 MiB file, CI run on 2026-12-24): cut at 30% → resumed with
@@ -69,6 +70,15 @@ minutes (about 34 MB/s). Steps:
    and confirm the app says the file was verified.
 5. Record: devices, Wi-Fi band and router, MB/s, minutes for 20 GB, PASS/FAIL against 20 and
    10 minutes.
+
+## 2b. Browser page speed without a network (measured 2026-12-25)
+
+`webpage/tests/upload.bench.js` runs the page's own upload code in Node against the real page
+server (`cargo run --release --example web_bench`) on one Linux machine over loopback, so there
+is no Wi-Fi at all. A 537 MB file took 9.74 s, **55.1 MB/s**. Of that time, the page's JavaScript
+SHA-256 took 6.19 s and its CRC32C took 1.60 s; reading, sending and the server's writing overlap
+with them. So the page code itself is not what limits an iPhone to 2 to 3 MB/s; the Wi-Fi path
+is. iPhone JavaScript speed was not measured.
 
 ## 3. NOT RUN: iPhone browser page on a real iPhone
 

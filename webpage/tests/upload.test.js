@@ -20,8 +20,8 @@ const grab = (name) => {
 };
 
 const PIECE = 1024 * 1024; // smaller pieces so the test is quick
-function makeServer(failEvery) {
-  const st = { received: 0, data: null, puts: 0, fails: 0 };
+function makeServer(failEvery, cancelAfter) {
+  const st = { received: 0, data: null, puts: 0, fails: 0, cancelled: false };
   return {
     st,
     async api(method, p, body) {
@@ -30,8 +30,10 @@ function makeServer(failEvery) {
         if (!st.data) st.data = Buffer.alloc(body.size);
         return { status: 200, data: { id: "x", received: st.received } };
       }
+      if (st.cancelled) return { status: 410, data: { message: "Cancelled on the other device." } };
       if (method === "PUT") {
         st.puts++;
+        if (cancelAfter && st.puts > cancelAfter) { st.cancelled = true; return { status: 410, data: { message: "Cancelled on the other device." } }; }
         if (failEvery && st.puts % failEvery === 0) { st.fails++; throw new Error("connection dropped"); }
         const off = Number(new URL("http://h" + p).searchParams.get("offset"));
         if (off !== st.received) return { status: 409, data: { received: st.received } };
@@ -78,7 +80,24 @@ async function run(sizeBytes, failEvery) {
   return server.st;
 }
 
+async function cancelledByApp() {
+  const file = crypto.randomBytes(6 * PIECE);
+  const f = { name: "b.bin", size: file.length, lastModified: 1, slice: (a, b) => ({ arrayBuffer: async () => file.buffer.slice(file.byteOffset + a, file.byteOffset + b) }) };
+  const server = makeServer(0, 2);
+  const el = () => ({ textContent: "", style: {} });
+  const ui = { text: el(), bar: el(), spd: el(), clk: el(), cancelled: false, t0: Date.now() };
+  const env = { api: server.api, readPiece: async (ff, off, len) => ff.slice(off, off + len).arrayBuffer(),
+    size: String, clock: String, finish: () => {}, PIECE, WLHash };
+  const upload = new Function(...Object.keys(env), grab("upload") + "; return upload;")(...Object.values(env));
+  let err = null;
+  try { await upload(f, ui); } catch (e) { err = e; }
+  assert.ok(err && err.fatal, "a cancel from the app stops the page without retrying");
+  assert.strictEqual(err.message, "Cancelled on the other device.");
+}
+
 (async () => {
+  await cancelledByApp();
+  console.log("cancel from the app: ok");
   let st = await run(5 * PIECE + 123, 0);
   console.log("no drops: ok, puts", st.puts);
   st = await run(9 * PIECE + 7, 3);

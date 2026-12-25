@@ -131,7 +131,11 @@ impl wavelink_core::web::WebHooks for WebHooksImpl {
         )
     }
     fn on_upload_progress(&self, name: &str, received: u64, total: u64) {
-        self.shared.progress(&format!("web-{name}-{total}"), name, true, received, total, 0.0);
+        let id = format!("web-{name}-{total}");
+        if !self.shared.cancels.lock().unwrap().contains_key(&id) {
+            self.shared.cancel_flag(&id); // shows the Cancel button
+        }
+        self.shared.progress(&id, name, true, received, total, 0.0);
     }
     fn on_upload_saved(&self, path: &Path) {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -399,6 +403,16 @@ fn clear_history(core: State<'_, AppCore>) {
 
 #[tauri::command]
 fn cancel_transfer(core: State<'_, AppCore>, id: String) {
+    if id.starts_with("web-") {
+        // A browser (iPhone) upload: stop it in the page server, which deletes what arrived
+        // and tells the page on its next request.
+        let name = core.shared.transfers.lock().unwrap().get(&id).map(|t| t.name.clone());
+        if let Some(name) = name {
+            core.web.cancel_upload(&name);
+            core.shared.finish(&id, &name, true, false, Some(state::CANCELLED.into()));
+        }
+        return;
+    }
     core.shared.cancel(&id);
 }
 

@@ -287,10 +287,10 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
     }
 
     public func clearTransfers() {
-        activeTransfers.removeAll()
+        activeTransfers.removeAll { $0.state != .inProgress }
         transferHistory.removeAll()
         TransferHistoryStore.shared.clearHistory()
-        delegate?.transferManagerDidUpdateTransfers(active: [], history: [])
+        delegate?.transferManagerDidUpdateTransfers(active: activeTransfers, history: [])
     }
 
     /// Bytes already there when a run started (a resume), so the speed counts only this run.
@@ -324,8 +324,14 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
 
     /// Stops a running transfer. The other device is told and the partial files are deleted.
     public func cancel(id: String) {
+        if id.hasPrefix("web-") {
+            // An iPhone (browser page) upload: the page server deletes what arrived and tells the page.
+            V2Controller.shared.cancelWebUpload(name: String(id.dropFirst(4)))
+            serverDidCancelTransfer(transferId: id, byOther: false)
+            return
+        }
+        // Encrypted (v2) transfers stop on their next chunk; older 1.x transfers cannot be stopped yet.
         V2Cancels.shared.add(id)
-        // A browser upload or a v1 transfer cannot be stopped from here; v2 ones stop on their next chunk.
     }
 
     public func serverDidCancelTransfer(transferId: String, byOther: Bool) {

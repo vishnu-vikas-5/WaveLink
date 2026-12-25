@@ -49,13 +49,41 @@ class WebServer(
     /** A file offered to the browser. [open] gives a fresh positional-read channel. */
     class SharedFile(val id: String, val name: String, val size: Long, val open: () -> java.nio.channels.FileChannel)
 
-    private class Upload(val name: String, val size: Long, var received: Long, val part: File, val meta: File, val raf: RandomAccessFile, var hasher: MessageDigest?)
+    private class Upload(val name: String, val size: Long, var received: Long, val part: File, val meta: File, val raf: RandomAccessFile, var hasher: MessageDigest?) {
+        /** Set by a cancel; a piece still waiting for the lock then stops. */
+        var cancelled = false
+    }
 
     private val files = java.util.concurrent.CopyOnWriteArrayList<SharedFile>()
     private val tokens = ConcurrentHashMap<String, Long>()
     private val requests = ConcurrentHashMap<String, String>() // "pending" | "denied" | session
     private val sessions = ConcurrentHashMap<String, Long>()
     private val uploads = ConcurrentHashMap<String, Upload>()
+    /** Uploads stopped from this app's Cancel button, so the page's retries get 410 and stop. */
+    private val cancelled = ConcurrentHashMap<String, Long>()
+    private val gone = JSONObject().put("message", "Cancelled on the other device.").toString()
+
+    private fun wasCancelled(id: String): Boolean {
+        val now = System.currentTimeMillis()
+        cancelled.entries.removeIf { now - it.value > 180_000 }
+        return cancelled.containsKey(id)
+    }
+
+    private fun discard(u: Upload) = synchronized(u) {
+        u.cancelled = true
+        try { u.raf.close() } catch (_: Exception) {}
+        u.part.delete(); u.meta.delete()
+    }
+
+    /** Cancel button in the app: stop the browser upload with this file name and delete what arrived. */
+    fun cancelUpload(name: String): Boolean {
+        var any = false
+        for ((id, u) in uploads.entries.toList()) {
+            if (u.name != name) continue
+            if (uploads.remove(id) != null) { cancelled[id] = System.currentTimeMillis(); discard(u); any = true }
+        }
+        return any
+    }
     @Volatile private var server: ServerSocket? = null
 
     fun start(port: Int = PORT, bindAll: Boolean = true): Int {
@@ -224,9 +252,7 @@ class WebServer(
             req.method == "DELETE" && p.startsWith("/api/upload/") -> {
                 // Cancel from the browser: forget the upload and delete what arrived so far.
                 drain(i, len)
-                uploads.remove(p.removePrefix("/api/upload/"))?.let { u ->
-                    synchronized(u) { try { u.raf.close() } catch (_: Exception) {}; u.part.delete(); u.meta.delete() }
-                }
+                uploads.remove(p.removePrefix("/api/upload/"))?.let { discard(it) }
                 json(o, 200, JSONObject().put("ok", true))
             }
             req.method == "POST" && p.startsWith("/api/upload/") && p.endsWith("/finish") ->
@@ -241,6 +267,7 @@ class WebServer(
         val size = b.getLong("size")
         val lm = b.optLong("lastModified", 0)
         val id = Wire.hex(Wire.sha256("$name|$size|$lm".toByteArray(Charsets.UTF_8)).copyOf(16))
+        if (wasCancelled(id)) { json(o, 410, JSONObject(gone)); return }
         uploads[id]?.let { json(o, 200, JSONObject().put("id", id).put("received", it.received).put("pieceSize", 16 shl 20)); return }
         val part = File(dir, "$name.${id.take(8)}.wlup")
         val meta = File(dir, "$name.${id.take(8)}.wlup.json")
@@ -277,8 +304,12 @@ class WebServer(
     }
 
     private fun uploadPiece(o: OutputStream, id: String, offset: Long, crc: Long?, body: ByteArray) {
-        val u = uploads[id] ?: run { json(o, 404, JSONObject().put("message", "unknown upload; start again")); return }
+        val u = uploads[id] ?: run {
+            if (wasCancelled(id)) json(o, 410, JSONObject(gone)) else json(o, 404, JSONObject().put("message", "unknown upload; start again"))
+            return
+        }
         synchronized(u) {
+            if (u.cancelled) { json(o, 410, JSONObject(gone)); return }
             if (offset != u.received || offset + body.size > u.size) { json(o, 409, JSONObject().put("received", u.received)); return }
             if (crc != (Crc32c.compute(body).toLong() and 0xFFFFFFFFL)) {
                 json(o, 422, JSONObject().put("message", "piece damaged in transit; send it again").put("received", u.received)); return
@@ -301,8 +332,12 @@ class WebServer(
     }
 
     private fun uploadFinish(o: OutputStream, id: String, sha: String) {
-        val u = uploads[id] ?: run { json(o, 404, JSONObject().put("ok", false).put("message", "unknown upload")); return }
+        val u = uploads[id] ?: run {
+            if (wasCancelled(id)) json(o, 410, JSONObject(gone).put("ok", false)) else json(o, 404, JSONObject().put("ok", false).put("message", "unknown upload"))
+            return
+        }
         synchronized(u) {
+            if (u.cancelled) { json(o, 410, JSONObject(gone).put("ok", false)); return }
             if (u.received != u.size) { json(o, 409, JSONObject().put("ok", false).put("received", u.received)); return }
             val got = u.hasher?.let { Wire.hex(it.digest()) } ?: hashFile(u.raf, u.size)
             uploads.remove(id)
@@ -394,7 +429,7 @@ class WebServer(
     }
 
     private fun statusText(c: Int) = when (c) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"
-        409 -> "Conflict"; 422 -> "Unprocessable Entity"; 507 -> "Insufficient Storage"; else -> "Error" }
+        409 -> "Conflict"; 410 -> "Gone"; 422 -> "Unprocessable Entity"; 507 -> "Insufficient Storage"; else -> "Error" }
 
     private fun respond(o: OutputStream, code: Int, type: String, body: ByteArray) {
         o.write(("HTTP/1.1 $code ${statusText(code)}\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +

@@ -132,7 +132,9 @@ struct TransfersCard: View {
                 HStack {
                     Text("RECENT").font(.wlMono()).foregroundStyle(p.muted)
                     Spacer()
-                    Button("CLEAR", action: onClear).font(.wlMono()).buttonStyle(.plain).underline()
+                    Button("Clear history", action: onClear)
+                        .buttonStyle(WLButtonStyle())
+                        .help("Removes the finished transfers from this list. The files stay in Downloads.")
                 }
                 VStack(spacing: 0) {
                     ForEach(finished.prefix(30)) { item in finishedRow(item, p) }
@@ -178,9 +180,10 @@ struct TransfersCard: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
     }
 
-    /// Encrypted (v2) transfers can be stopped; browser and older 1.x transfers cannot yet.
+    /// Encrypted (v2) transfers and iPhone page uploads can be stopped; older 1.x ones cannot yet.
     private func canCancel(_ item: TransferItem) -> Bool {
         if item.direction == .sending { return item.id.hasPrefix("v2_") }
+        if item.id.hasPrefix("web-") { return true }
         return item.id.count == 32 && item.id.allSatisfy(\.isHexDigit)
     }
 

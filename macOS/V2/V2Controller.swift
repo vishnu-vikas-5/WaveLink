@@ -133,6 +133,13 @@ public final class V2Controller: ObservableObject {
         return w.newToken(lanIP: ip)
     }
 
+    /// Stops an iPhone (browser) upload from the Mac; the page is told on its next request.
+    public func cancelWebUpload(name: String) {
+        guard let w = web else { return }
+        DispatchQueue.global(qos: .userInitiated).async { w.cancelUpload(named: name) }
+        webUploadActivity(ended: true)
+    }
+
     public func shareWithBrowser(_ urls: [URL]) {
         guard let w = startWeb() else { return }
         w.share(urls)

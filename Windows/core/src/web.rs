@@ -63,6 +63,33 @@ pub struct WebServer {
     requests: Mutex<HashMap<String, ReqState>>,
     sessions: Mutex<HashMap<String, Instant>>,
     uploads: Mutex<HashMap<String, Arc<Mutex<Upload>>>>,
+    /// Uploads stopped from this app's Cancel button, so the page's retries get 410 and stop.
+    cancelled: Mutex<HashMap<String, Instant>>,
+}
+
+const CANCEL_MEMORY: Duration = Duration::from_secs(180);
+
+/// Closes an upload's file and deletes what arrived. Waits for a piece being written to finish.
+fn discard_upload(arc: Arc<Mutex<Upload>>) {
+    let (part, meta) = {
+        let u = arc.lock().unwrap();
+        (u.part.clone(), u.meta.clone())
+    };
+    let mut arc = arc;
+    for _ in 0..100 {
+        match Arc::try_unwrap(arc) {
+            Ok(m) => {
+                drop(m); // closes the file first, so Windows lets us delete it
+                break;
+            }
+            Err(a) => {
+                arc = a;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+    let _ = fs::remove_file(&part);
+    let _ = fs::remove_file(&meta);
 }
 
 fn rand_hex() -> String {
@@ -83,6 +110,7 @@ impl WebServer {
             requests: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
             uploads: Mutex::new(HashMap::new()),
+            cancelled: Mutex::new(HashMap::new()),
         })
     }
 
@@ -116,6 +144,28 @@ impl WebServer {
     }
 
     /// Stop sharing: forget files, tokens and sessions (open pages must be approved again).
+    /// Cancel button in the app: stop the browser upload with this file name and delete what
+    /// arrived. The page is told (410) on its next request and stops.
+    pub fn cancel_upload(&self, name: &str) -> bool {
+        let found: Vec<(String, Arc<Mutex<Upload>>)> = {
+            let mut map = self.uploads.lock().unwrap();
+            let ids: Vec<String> = map.iter().filter(|(_, u)| u.lock().map(|u| u.name == name).unwrap_or(false)).map(|(k, _)| k.clone()).collect();
+            ids.into_iter().filter_map(|k| map.remove(&k).map(|u| (k, u))).collect()
+        };
+        let any = !found.is_empty();
+        for (id, arc) in found {
+            self.cancelled.lock().unwrap().insert(id, Instant::now());
+            discard_upload(arc);
+        }
+        any
+    }
+
+    fn was_cancelled(&self, id: &str) -> bool {
+        let mut c = self.cancelled.lock().unwrap();
+        c.retain(|_, at| at.elapsed() < CANCEL_MEMORY);
+        c.contains_key(id)
+    }
+
     pub fn stop_sharing(&self) {
         self.files.lock().unwrap().clear();
         self.tokens.lock().unwrap().clear();
@@ -261,13 +311,7 @@ impl WebServer {
                 let id = &p["/api/upload/".len()..];
                 let gone = self.uploads.lock().unwrap().remove(id);
                 if let Some(arc) = gone {
-                    let (part, meta) = {
-                        let u = arc.lock().unwrap();
-                        (u.part.clone(), u.meta.clone())
-                    };
-                    drop(Arc::try_unwrap(arc)); // closes the file first, so Windows lets us delete it
-                    let _ = fs::remove_file(&part);
-                    let _ = fs::remove_file(&meta);
+                    discard_upload(arc);
                 }
                 json_resp(w, 200, &json!({"ok": true}))
             }
@@ -291,6 +335,9 @@ impl WebServer {
         };
         let last_modified = body["lastModified"].as_u64().unwrap_or(0);
         let id = hex::encode(&Sha256::digest(format!("{name}|{size}|{last_modified}").as_bytes())[..16]);
+        if self.was_cancelled(&id) {
+            return json_resp(w, 410, &json!({"message": "Cancelled on the other device."}));
+        }
         if let Some(u) = self.uploads.lock().unwrap().get(&id) {
             let u = u.lock().unwrap();
             return json_resp(w, 200, &json!({"id": id, "received": u.received, "pieceSize": 16 * 1024 * 1024}));
@@ -334,6 +381,9 @@ impl WebServer {
 
     fn upload_piece(&self, w: &mut TcpStream, id: &str, offset: u64, crc: Option<u32>, body: &[u8]) -> std::io::Result<()> {
         let Some(u) = self.uploads.lock().unwrap().get(id).cloned() else {
+            if self.was_cancelled(id) {
+                return json_resp(w, 410, &json!({"message": "Cancelled on the other device."}));
+            }
             return json_resp(w, 404, &json!({"message": "unknown upload; start again"}));
         };
         let mut u = u.lock().unwrap();
@@ -358,6 +408,9 @@ impl WebServer {
 
     fn upload_finish(&self, w: &mut TcpStream, id: &str, sha: &str) -> std::io::Result<()> {
         let Some(arc) = self.uploads.lock().unwrap().get(id).cloned() else {
+            if self.was_cancelled(id) {
+                return json_resp(w, 410, &json!({"ok": false, "message": "Cancelled on the other device."}));
+            }
             return json_resp(w, 404, &json!({"ok": false, "message": "unknown upload"}));
         };
         let mut u = arc.lock().unwrap();
@@ -533,6 +586,7 @@ fn status_text(code: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        410 => "Gone",
         416 => "Range Not Satisfiable",
         422 => "Unprocessable Entity",
         507 => "Insufficient Storage",

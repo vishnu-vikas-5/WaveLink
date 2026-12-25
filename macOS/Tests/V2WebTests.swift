@@ -189,4 +189,21 @@ final class V2WebTests: XCTestCase {
         XCTAssertEqual(left.count, 0)
         XCTAssertEqual((try http(port, "POST", "/api/upload", h, meta).json["received"] as? NSNumber)?.intValue, 0)
     }
+
+    func testAppCancelStopsThePageAndDeletesThePartialUpload() throws {
+        let dir = tmpDir()
+        let (srv, port) = try server(dir, allow: true)
+        let s = try session(srv, port)
+        let h = ["X-WaveLink-Session": s]
+        let meta = jsonBody(["name": "movie.mkv", "size": 3_000_000, "lastModified": 5])
+        let id = try http(port, "POST", "/api/upload", h, meta).json["id"] as! String
+        let piece = Data(repeating: 7, count: 1_000_000)
+        var good = h; good["X-Chunk-CRC32C"] = String(CRC32C.compute(piece))
+        XCTAssertEqual(try http(port, "PUT", "/api/upload/\(id)?offset=0", good, piece).code, 200)
+        XCTAssertTrue(srv.cancelUpload(named: "movie.mkv"))
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        XCTAssertEqual(left.count, 0)
+        XCTAssertEqual(try http(port, "PUT", "/api/upload/\(id)?offset=1000000", good, piece).code, 410)
+        XCTAssertEqual(try http(port, "POST", "/api/upload", h, meta).code, 410)
+    }
 }

@@ -50,7 +50,16 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
 
     /** Transfers the user asked to stop, by id. Read from transfer threads. */
     private val cancels = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
-    fun cancel(id: String) { cancels.getOrPut(id) { java.util.concurrent.atomic.AtomicBoolean() }.set(true) }
+    fun cancel(id: String) {
+        if (id.startsWith("web-")) {
+            // An iPhone (browser page) upload: the page server deletes what arrived and tells the page.
+            val name = id.removePrefix("web-")
+            Thread { web?.cancelUpload(name) }.start()
+            listener?.onV2Finished(id, name, true, false, CANCELLED)
+            return
+        }
+        cancels.getOrPut(id) { java.util.concurrent.atomic.AtomicBoolean() }.set(true)
+    }
 
     private val stateDir = File(context.filesDir, "v2").apply { mkdirs() }
     private val trust = TrustStore(File(stateDir, "trusted.json"))

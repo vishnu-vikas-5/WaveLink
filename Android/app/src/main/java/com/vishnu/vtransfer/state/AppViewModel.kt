@@ -74,7 +74,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
             override fun onV2Progress(id: String, name: String, incoming: Boolean, done: Long, total: Long, bytesPerSec: Double) {
                 viewModelScope.launch {
                     updateActiveTransfer(TransferItem(id, name, incoming, maxOf(total, 1L), done, TransferState.IN_PROGRESS, bytesPerSec,
-                        cancellable = !id.startsWith("web-")))
+                        cancellable = true))
                 }
             }
             override fun onV2Finished(id: String, name: String, incoming: Boolean, ok: Boolean, message: String?) {
@@ -170,8 +170,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         _uiState.value = _uiState.value.copy(stagedUris = emptyList())
     }
 
+    /** Clears the finished list. Transfers still running stay. */
     fun clearAllTransfers() {
-        _uiState.value = _uiState.value.copy(activeTransfers = emptyList(), transferHistory = emptyList())
+        _uiState.value = _uiState.value.copy(
+            activeTransfers = _uiState.value.activeTransfers.filter { it.state == TransferState.IN_PROGRESS },
+            transferHistory = emptyList()
+        )
     }
 
     fun sendStagedFilesTo(device: Device) {

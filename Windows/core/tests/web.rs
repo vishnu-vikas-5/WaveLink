@@ -220,3 +220,20 @@ fn cancel_deletes_the_partial_upload() {
     let st = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()));
     assert_eq!(st["received"], 0);
 }
+
+#[test]
+fn app_cancel_stops_the_page_and_deletes_the_partial_upload() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let (srv, addr) = start(dir.clone(), true);
+    let s = session(&srv, addr);
+    let data = vec![7u8; 1_000_000];
+    let meta = json!({"name": "movie.mkv", "size": 3_000_000, "lastModified": 5}).to_string();
+    let id = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()))["id"].as_str().unwrap().to_string();
+    assert_eq!(put(addr, &s, &id, 0, &data, wavelink_core::frame::crc32c(&data)).code, 200);
+    assert!(srv.cancel_upload("movie.mkv"), "found the running upload");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing left behind");
+    // The page's next piece, and a retry from the start, are told it was cancelled.
+    assert_eq!(put(addr, &s, &id, 1_000_000, &data, wavelink_core::frame::crc32c(&data)).code, 410);
+    assert_eq!(http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()).code, 410);
+}

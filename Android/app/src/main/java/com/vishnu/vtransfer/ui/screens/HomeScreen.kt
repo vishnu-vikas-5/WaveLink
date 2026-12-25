@@ -416,7 +416,10 @@ private fun ActiveTransfersSection(
         if (finished.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("RECENT", style = Sketch.label)
-                Text("CLEAR", style = Sketch.label.copy(color = Sketch.ink), modifier = Modifier.clickable(onClick = onClearAll).padding(8.dp))
+                OutlinedButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Sketch.ink)) {
+                    Text("Clear history", color = Sketch.ink, fontWeight = FontWeight.Bold)
+                }
             }
             finished.take(30).forEach { item -> FinishedRow(item) }
         }

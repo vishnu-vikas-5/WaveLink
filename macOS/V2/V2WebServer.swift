@@ -27,6 +27,8 @@ final class V2WebServer: @unchecked Sendable {
         let name: String, size: UInt64, part: URL, meta: URL, fd: Int32
         var received: UInt64
         var hasher: SHA256?
+        /// Set by the app's Cancel button; a piece still waiting for the lock then stops.
+        var cancelled = false
         let lock = NSLock()
         init(name: String, size: UInt64, received: UInt64, part: URL, meta: URL, fd: Int32, hasher: SHA256?) {
             self.name = name; self.size = size; self.received = received; self.part = part; self.meta = meta; self.fd = fd; self.hasher = hasher
@@ -44,6 +46,8 @@ final class V2WebServer: @unchecked Sendable {
     private var requests: [String: String] = [:] // "pending" | "denied" | session id
     private var sessions: [String: Date] = [:]
     private var uploads: [String: Upload] = [:]
+    /// Uploads stopped from this app's Cancel button, so the page's retries get 410 and stop.
+    private var cancelled: [String: Date] = [:]
     private var listenFd: Int32 = -1
 
     init(deviceName: String, dir: URL, hooks: V2WebHooks?, asset: @escaping (String) -> Data? = V2WebAssets.data) {
@@ -169,6 +173,33 @@ final class V2WebServer: @unchecked Sendable {
     var shared: [SharedFile] { locked { files } }
 
     /// Stops offering files and signs out every browser.
+    /// Cancel button in the app: stop the browser upload with this file name and delete what
+    /// arrived. The page is told (410) on its next request and stops.
+    @discardableResult
+    func cancelUpload(named name: String) -> Bool {
+        let found: [(String, Upload)] = locked {
+            let hits = uploads.filter { $0.value.name == name }
+            for (id, _) in hits { uploads.removeValue(forKey: id); cancelled[id] = Date() }
+            return hits.map { ($0.key, $0.value) }
+        }
+        for (_, u) in found {
+            u.lock.withLock {
+                u.cancelled = true
+                close(u.fd)
+                try? FileManager.default.removeItem(at: u.part)
+                try? FileManager.default.removeItem(at: u.meta)
+            }
+        }
+        return !found.isEmpty
+    }
+
+    private func wasCancelled(_ id: String) -> Bool {
+        locked {
+            cancelled = cancelled.filter { Date().timeIntervalSince($0.value) < 180 }
+            return cancelled[id] != nil
+        }
+    }
+
     func stopSharing() { locked { files.removeAll(); tokens.removeAll(); sessions.removeAll(); requests.removeAll() } }
 
     private func validSession(_ s: String) -> Bool {
@@ -300,7 +331,7 @@ final class V2WebServer: @unchecked Sendable {
         switch c {
         case 200: return "OK"; case 206: return "Partial Content"; case 400: return "Bad Request"
         case 401: return "Unauthorized"; case 403: return "Forbidden"; case 404: return "Not Found"
-        case 409: return "Conflict"; case 416: return "Range Not Satisfiable"; case 422: return "Unprocessable Entity"
+        case 409: return "Conflict"; case 410: return "Gone"; case 416: return "Range Not Satisfiable"; case 422: return "Unprocessable Entity"
         case 507: return "Insufficient Storage"; default: return "Error"
         }
     }
@@ -401,6 +432,7 @@ final class V2WebServer: @unchecked Sendable {
             let id = String(p.dropFirst("/api/upload/".count))
             if let u = locked({ uploads.removeValue(forKey: id) }) {
                 u.lock.withLock {
+                    u.cancelled = true
                     close(u.fd)
                     try? FileManager.default.removeItem(at: u.part)
                     try? FileManager.default.removeItem(at: u.meta)
@@ -519,6 +551,7 @@ final class V2WebServer: @unchecked Sendable {
         let lm = (b["lastModified"] as? NSNumber)?.int64Value ?? 0
         let digest = SHA256.hash(data: Data("\(name)|\(size)|\(lm)".utf8))
         let id = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        if wasCancelled(id) { return json(fd, 410, ["message": "Cancelled on the other device."]) }
         if let u = locked({ uploads[id] }) {
             return json(fd, 200, ["id": id, "received": u.lock.withLock { u.received }, "pieceSize": V2WebServer.pieceSize])
         }
@@ -554,9 +587,13 @@ final class V2WebServer: @unchecked Sendable {
     }
 
     private func uploadPiece(_ fd: Int32, _ id: String, _ offset: UInt64?, _ crc: UInt32?, _ body: Data) -> Bool {
-        guard let u = locked({ uploads[id] }) else { return json(fd, 404, ["message": "unknown upload; start again"]) }
+        guard let u = locked({ uploads[id] }) else {
+            if wasCancelled(id) { return json(fd, 410, ["message": "Cancelled on the other device."]) }
+            return json(fd, 404, ["message": "unknown upload; start again"])
+        }
         u.lock.lock()
         defer { u.lock.unlock() }
+        if u.cancelled { return json(fd, 410, ["message": "Cancelled on the other device."]) }
         guard let offset = offset, offset == u.received, offset + UInt64(body.count) <= u.size else {
             return json(fd, 409, ["received": u.received])
         }
@@ -580,9 +617,13 @@ final class V2WebServer: @unchecked Sendable {
     }
 
     private func uploadFinish(_ fd: Int32, _ id: String, _ sha: String) -> Bool {
-        guard let u = locked({ uploads[id] }) else { return json(fd, 404, ["ok": false, "message": "unknown upload"]) }
+        guard let u = locked({ uploads[id] }) else {
+            if wasCancelled(id) { return json(fd, 410, ["ok": false, "message": "Cancelled on the other device."]) }
+            return json(fd, 404, ["ok": false, "message": "unknown upload"])
+        }
         u.lock.lock()
         defer { u.lock.unlock() }
+        if u.cancelled { return json(fd, 410, ["ok": false, "message": "Cancelled on the other device."]) }
         guard u.received == u.size else { return json(fd, 409, ["ok": false, "received": u.received]) }
         let got: String
         if let h = u.hasher {

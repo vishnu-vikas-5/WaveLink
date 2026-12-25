@@ -119,4 +119,21 @@ class V2WebTest {
         assertEquals(0, dir.listFiles()?.size ?: 0)
         assertEquals(0, http(port, "POST", "/api/upload", h, meta).json.getInt("received"))
     }
+
+    @Test fun appCancelStopsThePageAndDeletesThePartialUpload() {
+        val dir = tmp()
+        val (srv, port) = server(dir, true)
+        val s = session(srv, port)
+        val h = mapOf("X-WaveLink-Session" to s)
+        val meta = JSONObject().put("name", "movie.mkv").put("size", 3_000_000).put("lastModified", 5).toString().toByteArray()
+        val id = http(port, "POST", "/api/upload", h, meta).json.getString("id")
+        val piece = ByteArray(1_000_000) { 7 }
+        val crc = Crc32c.compute(piece).toLong() and 0xFFFFFFFFL
+        val hc = h + ("X-Chunk-CRC32C" to crc.toString())
+        assertEquals(200, http(port, "PUT", "/api/upload/$id?offset=0", hc, piece).code)
+        assertTrue(srv.cancelUpload("movie.mkv"))
+        assertEquals(0, dir.listFiles()?.size ?: 0)
+        assertEquals(410, http(port, "PUT", "/api/upload/$id?offset=1000000", hc, piece).code)
+        assertEquals(410, http(port, "POST", "/api/upload", h, meta).code)
+    }
 }

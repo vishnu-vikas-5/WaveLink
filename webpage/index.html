@@ -81,6 +81,7 @@
     <p style="margin:12px 0 0"><button id="go" class="solid" disabled>Send</button></p>
     <div class="row hidden" id="sentHead" style="margin-top:12px"><b style="font:700 16px var(--serif)">Sent</b><button type="button" id="clear" class="hidden" style="min-height:36px;padding:4px 12px;font-size:13px">Clear finished</button></div>
     <ul id="uploads" style="margin-top:8px"></ul>
+    <p class="muted hidden" id="slowHint" style="margin-top:8px">Going slowly? If the other device is on this iPhone's Personal Hotspot, turn off Maximize Compatibility in Settings, Personal Hotspot. The hotspot then uses faster 5 GHz Wi-Fi. The other device reconnects, and the transfer carries on where it stopped.</p>
     <p class="muted" style="margin:12px 0 0">The screen stays on while sending. If the iPhone locks, sending pauses, and it picks up where it stopped when you open this page again.</p>
   </section>
 
@@ -247,7 +248,7 @@ async function readPiece(f, off, len) { return await f.slice(off, off + len).arr
 
 async function upload(f, ui) {
   const start = await api("POST", "/api/upload", { name: f.name, size: f.size, lastModified: f.lastModified || 0 });
-  if (start.status === 507 || start.status === 403 || start.status === 400) { const e = new Error(start.data.message || "Refused."); e.fatal = true; throw e; }
+  if (start.status === 507 || start.status === 403 || start.status === 400 || start.status === 410) { const e = new Error(start.data.message || "Refused."); e.fatal = true; throw e; }
   if (start.status !== 200) throw new Error("start failed");
   const id = start.data.id;
   ui.id = id;
@@ -283,7 +284,7 @@ async function upload(f, ui) {
     nextP.catch(() => {});
     const r = await sending;
     if (r.status === 409) throw new Error("out of step"); // restart from what the other side has
-    if (r.status === 507) { const e = new Error(r.data.message || "The other device is out of space."); e.fatal = true; throw e; }
+    if (r.status === 507 || r.status === 410) { const e = new Error(r.data.message || "The other device is out of space."); e.fatal = true; throw e; }
     if (r.status !== 200) throw new Error("piece failed");
     confirmed = cur;
     off = nextAt;
@@ -292,6 +293,7 @@ async function upload(f, ui) {
     const rate = secs > 0 ? (off - base) / secs : 0;
     ui.text.textContent = `${size(off)} of ${size(f.size)}`;
     ui.spd.textContent = rate > 0 ? `${(rate / 1e6).toFixed(1)} MB/s · ~${clock((f.size - off) / rate)} left` : "";
+    if (secs > 20 && rate < 4e6 && typeof document !== "undefined") document.getElementById("slowHint").classList.remove("hidden");
     cur = await nextP;
   }
   if (confirmed) { hasher.update(confirmed.bytes); ui.hashedTo = confirmed.at + confirmed.bytes.length; }
