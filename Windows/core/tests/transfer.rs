@@ -345,3 +345,87 @@ fn receiver_app_killed_and_restarted_mid_transfer() {
     assert_eq!(got, sender::hash_source(&*src).unwrap());
     assert_eq!(files_in(&dir), vec!["k.bin"]);
 }
+
+struct CancelAt {
+    flag: Arc<AtomicBool>,
+    at: u64,
+}
+impl SenderHooks for CancelAt {
+    fn confirm_pairing(&self, _p: &str, _c: &str) -> bool {
+        true
+    }
+    fn on_progress(&self, durable: u64, _t: u64) {
+        if durable >= self.at {
+            self.flag.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+#[test]
+fn cancel_stops_the_sender_and_the_receiver_deletes_partial_files() {
+    let rx = start_receiver();
+    let tx = new_sender();
+    let src: Arc<dyn Source> = Arc::new(GeneratedSource::new("cancel-me.bin", 256 * MIB, 7));
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut o = opts(Some(PIN));
+    o.cancel = Some(Arc::clone(&flag));
+    let r = sender::send(rx.addr, &tx.id, &tx.trust, &[src], &o, &CancelAt { flag, at: 32 * MIB });
+    assert!(matches!(r, Err(Error::Cancelled)), "got {r:?}");
+    // Give the receiver a moment to see CANCEL and clean up.
+    for _ in 0..50 {
+        if files_in(&rx.dir).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(files_in(&rx.dir), Vec::<String>::new(), "nothing half-done left behind");
+}
+
+struct CancellingRx {
+    seen: AtomicU64,
+}
+impl ReceiverHooks for CancellingRx {
+    fn current_pin(&self) -> String {
+        PIN.into()
+    }
+    fn confirm_pairing(&self, _p: &str, _c: &str) -> bool {
+        true
+    }
+    fn accept_offer(&self, _p: &str, _o: &Offer) -> bool {
+        true
+    }
+    fn on_progress(&self, _t: &str, received: u64, _total: u64) {
+        self.seen.store(received, Ordering::SeqCst);
+    }
+    fn should_cancel(&self, _t: &str) -> bool {
+        self.seen.load(Ordering::SeqCst) >= 32 * MIB
+    }
+}
+
+#[test]
+fn receiver_cancel_stops_the_sender_and_leaves_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let rx = Receiver::new(
+        dir.clone(),
+        DeviceInfo { device_id: "rx-device".into(), device_name: "rx".into(), device_type: "windows".into() },
+        Arc::new(Identity::generate("rx").unwrap()),
+        Arc::new(TrustStore::open(tmp.path().join("rx-trust.json"))),
+        Arc::new(CancellingRx { seen: AtomicU64::new(0) }),
+    )
+    .unwrap();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    std::thread::spawn(move || rx.serve(l));
+    let tx = new_sender();
+    let src: Arc<dyn Source> = Arc::new(GeneratedSource::new("big.bin", 256 * MIB, 9));
+    let r = sender::send_with_retry(addr, &tx.id, &tx.trust, &[src], &opts(Some(PIN)), &TxHooks { acked: Default::default() }, 3, Duration::from_millis(100));
+    assert!(matches!(r, Err(Error::Cancelled)), "got {r:?}");
+    for _ in 0..50 {
+        if files_in(&dir).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(files_in(&dir), Vec::<String>::new());
+}

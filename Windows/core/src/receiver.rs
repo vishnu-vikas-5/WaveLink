@@ -27,6 +27,10 @@ pub trait ReceiverHooks: Send + Sync {
     /// A clear, user-facing problem (for example not enough space).
     fn on_problem(&self, _transfer_id: &str, _message: &str) {}
     fn on_busy(&self, _busy: bool) {}
+    /// Return true to stop this incoming transfer: the sender is told (CANCEL) and the partial files are deleted.
+    fn should_cancel(&self, _transfer_id: &str) -> bool {
+        false
+    }
 }
 
 pub struct DeviceInfo {
@@ -246,7 +250,7 @@ impl Receiver {
         }
         self.hooks.on_busy(false);
         match &result {
-            Ok(()) => c.close(),
+            Ok(()) | Err(Error::Cancelled) => c.close(),
             Err(Error::NoSpace { .. }) => {
                 let msg = "The receiving device ran out of space during the transfer. Free up space and send again; it will continue where it stopped.";
                 self.hooks.on_problem(&offer.transfer_id, msg);
@@ -271,6 +275,15 @@ impl Receiver {
             let f = c.recv(IDLE)?;
             match f.msg_type {
                 t::DATA => {
+                    if self.hooks.should_cancel(&offer.transfer_id) {
+                        let _ = c.send_json(t::CANCEL, &serde_json::json!({"transferId": offer.transfer_id, "reason": "cancelled"}));
+                        for p in parts.iter_mut() {
+                            if let Some(p) = p.take() {
+                                p.discard();
+                            }
+                        }
+                        return Err(Error::Cancelled);
+                    }
                     let (file, offset, crc) = frame::decode_data_header(&f.payload)?;
                     let i = index_of(file).ok_or_else(|| Error::protocol("unknown file index"))?;
                     let data = &f.payload[frame::DATA_HEADER_LEN..];
@@ -340,7 +353,16 @@ impl Receiver {
                     self.hooks.on_progress(&offer.transfer_id, total, total);
                     return Ok(());
                 }
-                t::CANCEL => return Err(Error::Cancelled),
+                t::CANCEL => {
+                    // The sender stopped on purpose: delete what arrived, so nothing half-done is left.
+                    for p in parts.iter_mut() {
+                        if let Some(p) = p.take() {
+                            p.discard();
+                        }
+                    }
+                    self.hooks.on_problem(&offer.transfer_id, "The other device cancelled the transfer.");
+                    return Err(Error::Cancelled);
+                }
                 t::PING => c.send(t::PONG, &[])?,
                 t::PONG => {}
                 t::ERROR => {

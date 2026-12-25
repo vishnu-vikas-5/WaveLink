@@ -44,7 +44,13 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
     companion object {
         const val V2_PORT = 52343
         const val V1_PORT = 52341
+        const val CANCELLED = "Cancelled."
+        const val CANCELLED_BY_OTHER = "The other device cancelled the transfer."
     }
+
+    /** Transfers the user asked to stop, by id. Read from transfer threads. */
+    private val cancels = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
+    fun cancel(id: String) { cancels.getOrPut(id) { java.util.concurrent.atomic.AtomicBoolean() }.set(true) }
 
     private val stateDir = File(context.filesDir, "v2").apply { mkdirs() }
     private val trust = TrustStore(File(stateDir, "trusted.json"))
@@ -117,8 +123,16 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
                 TransferForegroundService.showCompletionNotification(context, "File received", "Saved and verified in Downloads/Wavelink", true)
             }
             override fun onProblem(transferId: String, message: String) {
+                startNs = 0L
                 _notice.value = message
                 listener?.onV2Finished(transferId, "Incoming transfer", true, false, message)
+            }
+            override fun shouldCancel(transferId: String): Boolean {
+                if (cancels[transferId]?.get() != true) return false
+                cancels.remove(transferId)
+                startNs = 0L
+                listener?.onV2Finished(transferId, "Incoming transfer", true, false, CANCELLED)
+                return true
             }
             override fun onBusy(busy: Boolean) = busy(busy)
         }
@@ -257,7 +271,9 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
         }
         busy(true)
         try {
-            var opts = SendOptions(me, transferId = tid)
+            val flag = java.util.concurrent.atomic.AtomicBoolean(false)
+            cancels[tid] = flag
+            var opts = SendOptions(me, transferId = tid, cancel = flag)
             while (true) {
                 try {
                     sender.sendWithRetry(host, port, sources, opts, hooks, attempts = 30, pauseMs = 2000)
@@ -270,6 +286,9 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
                     opts = opts.copy(pin = typed.filter { it.isDigit() })
                 }
             }
+        } catch (e: CancelledException) {
+            val mine = cancels[tid]?.get() == true
+            if (mine) listener?.onV2Finished(tid, label, false, false, CANCELLED) else finish(tid, label, CANCELLED_BY_OTHER)
         } catch (e: NoSpaceException) {
             finish(tid, label, e.message)
         } catch (e: RefusedException) {
@@ -279,6 +298,7 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
         } catch (e: IOException) {
             finish(tid, label, "The transfer stopped: the connection kept dropping. Send again to continue where it stopped.")
         } finally {
+            cancels.remove(tid)
             busy(false)
         }
         return true

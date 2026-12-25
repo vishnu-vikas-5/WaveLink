@@ -7,7 +7,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "WaveLink", "width": 460, "height": 720, "minWidth": 380, "minHeight": 560, "dragDropEnabled": true }
+      { "title": "WaveLink", "width": 980, "height": 760, "minWidth": 400, "minHeight": 560, "dragDropEnabled": true }
     ],
     "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" }
   },

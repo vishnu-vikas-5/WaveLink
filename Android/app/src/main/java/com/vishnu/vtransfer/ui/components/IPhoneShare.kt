@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vishnu.vtransfer.security.QRCodeGenerator
 import com.vishnu.vtransfer.state.AppViewModel
 
@@ -72,24 +74,25 @@ fun IPhoneShareContent(viewModel: AppViewModel, localIP: String, showQrAtStart: 
 
 /** Easy-to-find entry on the home screen. */
 @Composable
-fun ConnectIPhoneCard(onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
+fun ConnectIPhoneCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Filled ink card: the one call to action on the screen.
+    val ink = Sketch.ink
+    val paper = MaterialTheme.colorScheme.surface
+    Row(
+        modifier
+            .fillMaxWidth()
+            .sketchCard(fill = ink)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(Icons.Filled.PhoneIphone, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text("Connect an iPhone", fontWeight = FontWeight.Bold)
-                Text("No app needed: scan a QR code with the camera", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+        Icon(Icons.Filled.PhoneIphone, contentDescription = null, tint = paper)
+        Column(Modifier.weight(1f)) {
+            Text("Connect an iPhone", style = Sketch.heading.copy(fontSize = 15.sp, color = paper))
+            Text("No app needed: scan a QR code with the camera", style = MaterialTheme.typography.bodySmall, color = paper.copy(alpha = 0.8f))
         }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = paper)
     }
 }
 

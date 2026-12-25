@@ -1,0 +1,89 @@
+// Runs the page's own upload() against an in-memory server that drops connections, and checks
+// that the file arrives whole, the SHA-256 matches, and retries do not hash the file again.
+// node webpage/tests/upload.test.js
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const assert = require("assert");
+require(path.join(__dirname, "..", "hash.js"));
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const grab = (name) => {
+  const i = html.indexOf(`async function ${name}(`);
+  let depth = 0, j = html.indexOf("{", i);
+  for (let k = j; k < html.length; k++) {
+    if (html[k] === "{") depth++;
+    else if (html[k] === "}" && --depth === 0) return html.slice(i, k + 1);
+  }
+  throw new Error("not found: " + name);
+};
+
+const PIECE = 1024 * 1024; // smaller pieces so the test is quick
+function makeServer(failEvery) {
+  const st = { received: 0, data: null, puts: 0, fails: 0 };
+  return {
+    st,
+    async api(method, p, body) {
+      await new Promise((r) => setTimeout(r, 1));
+      if (method === "POST" && p === "/api/upload") {
+        if (!st.data) st.data = Buffer.alloc(body.size);
+        return { status: 200, data: { id: "x", received: st.received } };
+      }
+      if (method === "PUT") {
+        st.puts++;
+        if (failEvery && st.puts % failEvery === 0) { st.fails++; throw new Error("connection dropped"); }
+        const off = Number(new URL("http://h" + p).searchParams.get("offset"));
+        if (off !== st.received) return { status: 409, data: { received: st.received } };
+        const b = Buffer.from(body);
+        b.copy(st.data, off);
+        st.received += b.length;
+        return { status: 200, data: { received: st.received } };
+      }
+      if (method === "POST" && p.endsWith("/finish")) {
+        const want = crypto.createHash("sha256").update(st.data).digest("hex");
+        return { status: 200, data: { ok: body.sha256 === want } };
+      }
+      throw new Error("unexpected " + method + " " + p);
+    },
+  };
+}
+
+async function run(sizeBytes, failEvery) {
+  const file = crypto.randomBytes(sizeBytes);
+  const f = { name: "a.bin", size: file.length, lastModified: 1, slice: (a, b) => ({ arrayBuffer: async () => file.buffer.slice(file.byteOffset + a, file.byteOffset + b) }) };
+  const server = makeServer(failEvery);
+  let hashedBytes = 0;
+  const RealSha = WLHash.Sha256;
+  class CountingSha extends RealSha { update(d) { hashedBytes += d.length; return super.update(d); } }
+  const el = () => ({ textContent: "", style: {} });
+  const ui = { text: el(), bar: el(), spd: el(), clk: el(), cancelled: false, t0: Date.now() };
+  let finished = false;
+  const env = {
+    api: server.api, readPiece: async (ff, off, len) => ff.slice(off, off + len).arrayBuffer(),
+    size: (b) => String(b), clock: (s) => String(s), finish: () => { finished = true; }, PIECE,
+    WLHash: { Sha256: CountingSha, crc32c: WLHash.crc32c },
+  };
+  const upload = new Function(...Object.keys(env), grab("upload") + "; return upload;")(...Object.values(env));
+  for (let attempt = 0; attempt < 100 && !finished; attempt++) {
+    try { await upload(f, ui); } catch (e) { if (e.fatal) throw e; }
+  }
+  assert.ok(finished, "upload finished");
+  assert.strictEqual(server.st.received, file.length);
+  assert.ok(server.st.data.equals(file), "same bytes");
+  // Every byte hashed exactly once, however many times the connection dropped.
+  // (hex() also feeds the 9 to 72 bytes of SHA-256 padding through update.)
+  const extra = hashedBytes - file.length;
+  assert.ok(extra >= 9 && extra <= 72, `hashed ${hashedBytes} bytes for a ${file.length}-byte file`);
+  return server.st;
+}
+
+(async () => {
+  let st = await run(5 * PIECE + 123, 0);
+  console.log("no drops: ok, puts", st.puts);
+  st = await run(9 * PIECE + 7, 3);
+  console.log("drop every 3rd piece: ok, drops", st.fails, "puts", st.puts);
+  st = await run(PIECE, 2);
+  console.log("one piece with drops: ok");
+  console.log("PASS");
+})().catch((e) => { console.error(e); process.exit(1); });

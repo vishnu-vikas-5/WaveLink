@@ -1,26 +1,18 @@
 package com.vishnu.vtransfer.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Laptop
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vishnu.vtransfer.model.Device
@@ -32,89 +24,43 @@ fun DeviceRow(
     modifier: Modifier = Modifier,
     onSelect: (() -> Unit)? = null
 ) {
+    val initials = device.name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.take(2)
+        .joinToString("") { it.take(1) }.uppercase().ifEmpty { "?" }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(14.dp)
-            )
+            .sketchRow()
             .clickable(enabled = onSelect != null) { onSelect?.invoke() }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Dashed circle icon container
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .border(
-                    width = 1.5.dp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                    shape = CircleShape
-                ),
+            Modifier.size(36.dp).border(1.5.dp, Sketch.ink, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (device.kind == DeviceKind.MAC) Icons.Filled.Laptop else Icons.Filled.PhoneAndroid,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
+            Text(initials, style = Sketch.label.copy(color = Sketch.ink, fontWeight = FontWeight.Bold, fontSize = 12.sp))
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
-
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = device.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "${device.host ?: "Local IP"} • P2P Ready",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-            )
+            Text(device.name, style = Sketch.heading.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (device.kind == DeviceKind.MAC) "MAC" else "ANDROID", style = Sketch.label)
         }
 
         if (device.isTrusted) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = "Trusted device",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Paired", tint = Sketch.ink, modifier = Modifier.size(18.dp))
         }
 
-        // Sketched Send Button matching Web UI / macOS
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                .border(
-                    width = 1.5.dp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(10.dp)
-                )
+        // Bordered button with an offset shadow, 44 dp tall so it is easy to hit.
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .sketchCard(radius = 10.dp)
                 .clickable { onSelect?.invoke() }
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Send ➔",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Text("Send →", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Sketch.ink)
         }
     }
 }

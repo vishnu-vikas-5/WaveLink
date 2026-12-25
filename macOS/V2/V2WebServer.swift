@@ -273,9 +273,15 @@ final class V2WebServer: @unchecked Sendable {
 
     private func connection(_ fd: Int32) {
         let r = Reader(fd)
-        while let req = V2WebServer.readRequest(r) {
-            guard route(req, r, fd) else { return }
-            if req.h("connection").lowercased() == "close" { return }
+        // One keep-alive connection can carry hundreds of 16 MiB pieces; drain Foundation's
+        // temporary objects after each request instead of only when the connection ends.
+        while true {
+            let more: Bool = autoreleasepool {
+                guard let req = V2WebServer.readRequest(r) else { return false }
+                guard route(req, r, fd) else { return false }
+                return req.h("connection").lowercased() != "close"
+            }
+            if !more { return }
         }
     }
 

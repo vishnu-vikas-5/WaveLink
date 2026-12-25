@@ -56,6 +56,10 @@ public final class V2Sender {
     let trust: V2TrustStore
     let me: [String: Any]
 
+    /// Polled while sending; return true to stop. The receiver is told (CANCEL) and deletes the partial files.
+    public var shouldCancel: (() -> Bool)?
+    private var currentTransferId = ""
+
     public init(identity: V2Identity, trust: V2TrustStore, me: [String: Any]) {
         self.identity = identity; self.trust = trust; self.me = me
     }
@@ -71,6 +75,7 @@ public final class V2Sender {
 
     public func send(host: String, port: UInt16, sources: [V2Source], transferId: String, chunkSize: UInt32 = 1 << 20,
                      pin: String?, hooks: V2SenderHooks) throws {
+        currentTransferId = transferId
         let c = try V2Conn.connect(host: host, port: port, identity: identity)
         defer { c.close() }
         var hello = me; hello["protocolVersion"] = 2
@@ -150,6 +155,7 @@ public final class V2Sender {
         case V2Wire.ping: try c.send(V2Wire.pong)
         case V2Wire.pong: break
         case V2Wire.error: throw refused(e.payload)
+        case V2Wire.cancel: throw V2Error.cancelled
         case 0xFF: throw V2Error.closed
         default: throw V2Error.protocolError("unexpected message while sending")
         }
@@ -178,6 +184,13 @@ public final class V2Sender {
             }
         }
         func sendChunk(_ off: UInt64, _ data: Data) throws {
+            if shouldCancel?() == true {
+                try? c.sendJSON(V2Wire.cancel, ["transferId": currentTransferId, "reason": "cancelled"])
+                // Wait for the receiver to hang up, so closing does not reset the connection before it reads CANCEL.
+                let until = Date().addingTimeInterval(5)
+                while Date() < until, let e = events.pop(timeout: until.timeIntervalSinceNow), e.type != 0xFF {}
+                throw V2Error.cancelled
+            }
             try c.send(V2Wire.data, [V2Wire.dataHeader(file: file, offset: off, crc: CRC32C.compute(data)), data])
             w.sent += UInt64(data.count)
         }

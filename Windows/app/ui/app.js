@@ -8,36 +8,67 @@ let state = null;
 const gb = (b) => (b / 1e9).toFixed(2) + " GB";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const clock = (secs) => {
+  secs = Math.max(0, Math.round(secs));
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+};
+const CLOCK = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>`;
+const initials = (n) => (String(n).replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2) || "?").toUpperCase();
+
+function transferRow(t) {
+  const pct = Math.min(100, (100 * t.done) / Math.max(1, t.total));
+  const elapsed = t.startedMs ? (Date.now() - t.startedMs) / 1000 : 0;
+  const left = t.mbPerS > 0 ? (t.total - t.done) / (t.mbPerS * 1e6) : null;
+  const timer = `${clock(elapsed)} · ${t.mbPerS.toFixed(1)} MB/s${left !== null && t.done < t.total ? " · ~" + clock(left) + " left" : ""}`;
+  return `<li class="xfer">
+    <div class="line"><span class="name">${t.incoming ? "Receiving" : "Sending"} ${esc(t.name)}</span><span class="num">${gb(t.done)} / ${gb(t.total)}</span></div>
+    <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
+    <div class="line"><span class="clock">${CLOCK}${timer}</span>
+      ${t.cancellable ? `<button class="small-btn" data-cancel="${esc(t.id)}">Cancel</button>` : `<span class="mono">ENCRYPTED · RESUMES IF WI-FI DROPS</span>`}</div></li>`;
+}
+
+function historyRow(t) {
+  let mark = "✓", what = t.incoming ? "Received" : "Sent", tail;
+  if (t.state === "done") {
+    tail = t.tookSecs != null ? `TOOK ${clock(t.tookSecs)} · ${t.mbPerS.toFixed(1)} MB/s · VERIFIED` : "VERIFIED";
+  } else if (t.state === "cancelled") {
+    mark = "✕"; tail = "CANCELLED";
+  } else {
+    mark = "✕"; tail = t.message ? esc(t.message) : "DID NOT FINISH";
+  }
+  return `<li class="hist"><span class="name"><span class="tick">${mark}</span>${what} ${esc(t.name)}</span><span class="mono">${tail}</span></li>`;
+}
+
 async function refresh() {
   state = await invoke("get_state");
-  $("me").textContent = `This PC: ${state.deviceName}`;
+  $("me").textContent = `THIS PC · ${state.deviceName}`;
   $("pin").textContent = state.pin.slice(0, 3) + " " + state.pin.slice(3);
   $("firewall").classList.toggle("hidden", state.firewallDone);
   $("notice").classList.toggle("hidden", !state.notice);
   $("noticeText").textContent = state.notice || "";
-  $("pendingFiles").textContent = pending.length ? `${pending.length} file(s) ready. Choose a device below.` : "";
+  $("pendingFiles").textContent = pending.length ? `${pending.length} file(s) ready. Choose a device.` : "";
 
   $("noPeers").classList.toggle("hidden", state.peers.length > 0);
+  $("peerCount").textContent = state.peers.length ? `${state.peers.length} FOUND` : "";
   $("peers").innerHTML = state.peers.map((p) => `
-    <li><span class="grow"><b>${esc(p.name)}</b> <span class="small">${esc(p.kind)}${p.v2Port ? "" : " · older version"}</span></span>
-      <button data-send="${esc(p.id)}">${pending.length ? "Send here" : "Choose files"}</button>
-      <button data-speed="${esc(p.id)}" class="link">Speed test</button></li>`).join("");
+    <li class="peer"><div class="avatar">${esc(initials(p.name))}</div>
+      <span class="grow"><b>${esc(p.name)}</b><span class="mono">${esc(p.kind)}${p.v2Port ? "" : " · OLDER VERSION"}</span></span>
+      <button data-send="${esc(p.id)}">${pending.length ? "Send here" : "Send →"}</button></li>
+    <li><button data-speed="${esc(p.id)}" class="mono link">SPEED TEST WITH ${esc(p.name)}</button></li>`).join("");
 
-  $("transfers").innerHTML = state.transfers.map((t) => `
-    <li><span class="grow">${t.incoming ? "↓" : "↑"} ${esc(t.name)}<br>
-      <span class="small">${gb(t.done)} of ${gb(t.total)} · ${t.mbPerS.toFixed(1)} MB/s</span>
-      <div class="bar"><div style="width:${Math.min(100, (100 * t.done) / t.total).toFixed(1)}%"></div></div></span></li>`).join("")
+  $("transfers").innerHTML = state.transfers.map(transferRow).join("")
     || `<li class="small">Nothing in progress.</li>`;
-  $("history").innerHTML = state.history.map((t) => `
-    <li><span class="grow">${t.state === "done" ? "✓" : "✗"} ${t.incoming ? "Received" : "Sent"} ${esc(t.name)}${t.message ? " · " + esc(t.message) : ""}</span></li>`).join("");
+  $("history").innerHTML = state.history.map(historyRow).join("");
+  $("clearHistory").classList.toggle("hidden", state.history.length === 0);
   $("trusted").innerHTML = state.trusted.map((d) => `
-    <li><span class="grow">${esc(d.deviceName)}</span><button class="link" data-forget="${esc(d.fingerprint)}">Forget</button></li>`).join("");
+    <li class="trusted"><span>${esc(d.deviceName)}</span><button class="mono link" data-forget="${esc(d.fingerprint)}">FORGET</button></li>`).join("");
   showPrompt(state.prompt);
   const web = await invoke("web_state");
   $("qr").innerHTML = web.qrSvg || "";
   $("webUrl").textContent = web.url ? "Scan with the iPhone camera. The code works once and for 10 minutes." : "";
   $("webStop").classList.toggle("hidden", !web.url && web.files.length === 0);
-  $("webFiles").innerHTML = web.files.map((f) => `<li><span class="grow">${esc(f.name)}</span><span class="small">${gb(f.size)}</span></li>`).join("");
+  $("webFiles").innerHTML = web.files.map((f) => `<li class="line"><span class="name">${esc(f.name)}</span><span class="num">${gb(f.size)}</span></li>`).join("");
 }
 
 function showPrompt(p) {
@@ -68,7 +99,7 @@ function showPrompt(p) {
 }
 
 document.addEventListener("click", async (e) => {
-  const t = e.target;
+  const t = e.target.closest("button") || e.target;
   try {
     if (t.dataset.send) {
       if (pending.length) { await invoke("send_to", { peerId: t.dataset.send, paths: pending }); pending = []; }
@@ -76,7 +107,8 @@ document.addEventListener("click", async (e) => {
     } else if (t.dataset.speed) {
       $("speedResult").textContent = "Running a 30-second speed test with test data (nothing from your disk)…";
       $("speedResult").textContent = await invoke("speed_test", { peerId: t.dataset.speed });
-    } else if (t.dataset.forget) await invoke("forget_device", { fingerprint: t.dataset.forget });
+    } else if (t.dataset.cancel) await invoke("cancel_transfer", { id: t.dataset.cancel });
+    else if (t.dataset.forget) await invoke("forget_device", { fingerprint: t.dataset.forget });
     else if (t.hasAttribute("data-yes")) await invoke("answer_prompt", { id: +$("modalBox").dataset.id, yes: true });
     else if (t.hasAttribute("data-no")) await invoke("answer_prompt", { id: +$("modalBox").dataset.id, yes: false });
     else if (t.hasAttribute("data-pin")) await invoke("answer_prompt", { id: +$("modalBox").dataset.id, yes: true, pin: $("pinIn").value.replace(/\D/g, "") });
@@ -85,7 +117,10 @@ document.addEventListener("click", async (e) => {
     else if (t.id === "openDownloads") await invoke("open_downloads");
     else if (t.id === "fwAllow") await invoke("allow_firewall");
     else if (t.id === "webShare") await invoke("web_share", { pick: true });
-    else if (t.id === "webQr") await invoke("web_share", { pick: false });
+    else if (t.id === "webQr" || t.id === "webQr2") {
+      await invoke("web_share", { pick: false });
+      $("iphone").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (t.id === "clearHistory") await invoke("clear_history");
     else if (t.id === "webStop") await invoke("web_stop");
   } catch (err) {
     $("speedResult").textContent = String(err);
@@ -95,7 +130,11 @@ document.addEventListener("click", async (e) => {
 
 $("autostart").addEventListener("change", async (e) => { await invoke("set_autostart", { on: e.target.checked }); });
 listen("state-changed", refresh);
+// Highlight the drop zone while files are dragged over the window.
+listen("tauri://drag-enter", () => $("drop").classList.add("over"));
+listen("tauri://drag-leave", () => $("drop").classList.remove("over"));
+listen("tauri://drag-drop", () => $("drop").classList.remove("over"));
 listen("send-request", (e) => { pending = e.payload || []; refresh(); });
 invoke("get_autostart").then((on) => ($("autostart").checked = on));
-setInterval(refresh, 1500);
+setInterval(refresh, 1000); // also ticks the transfer timer
 refresh();

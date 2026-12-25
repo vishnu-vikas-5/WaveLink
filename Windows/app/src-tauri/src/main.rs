@@ -85,7 +85,18 @@ impl ReceiverHooks for Hooks {
         let (t0, b0) = *s.get_or_insert((Instant::now(), received));
         let el = t0.elapsed().as_secs_f64();
         let mbps = if el > 0.0 { (received - b0.min(received)) as f64 / el / 1e6 } else { 0.0 };
+        if !self.shared.cancels.lock().unwrap().contains_key(tid) {
+            self.shared.cancel_flag(tid);
+        }
         self.shared.progress(tid, "Incoming transfer", true, received, total, mbps);
+    }
+    fn should_cancel(&self, tid: &str) -> bool {
+        if !self.shared.is_cancelled(tid) {
+            return false;
+        }
+        *self.started.lock().unwrap() = None;
+        self.shared.finish(tid, "", true, false, Some(state::CANCELLED.into()));
+        true
     }
     fn on_file_saved(&self, tid: &str, path: &Path) {
         *self.started.lock().unwrap() = None;
@@ -93,7 +104,12 @@ impl ReceiverHooks for Hooks {
         self.shared.finish(tid, &name, true, true, None);
         let _ = self.shared.app.notification().builder().title("File received").body("Saved and verified in Downloads\\WaveLink").show();
     }
-    fn on_problem(&self, _tid: &str, message: &str) {
+    fn on_problem(&self, tid: &str, message: &str) {
+        // A transfer that was showing as active has ended: move it to history with the reason.
+        if self.shared.transfers.lock().unwrap().contains_key(tid) {
+            *self.started.lock().unwrap() = None;
+            self.shared.finish(tid, "", true, false, Some(message.into()));
+        }
         self.shared.set_notice(message);
     }
     fn on_busy(&self, busy: bool) {
@@ -258,8 +274,10 @@ fn send_paths(core: &AppCore, paths: Vec<PathBuf>, peer: discovery::Peer) {
         };
         let tid = sender::new_transfer_id();
         let hooks = TxHooks { shared: Arc::clone(&shared), tid: tid.clone(), name: name.clone(), t0: Instant::now() };
+        let cancel = shared.cancel_flag(&tid);
         let mut opts = SendOptions {
             transfer_id: Some(tid.clone()),
+            cancel: Some(Arc::clone(&cancel)),
             device_id,
             device_name,
             device_type: "windows".into(),
@@ -289,10 +307,14 @@ fn send_paths(core: &AppCore, paths: Vec<PathBuf>, peer: discovery::Peer) {
                     wavelink_core::Error::Refused { message, .. } => message.clone(),
                     wavelink_core::Error::PairingFailed => "Pairing was not completed.".into(),
                     wavelink_core::Error::IdentityChanged => e.to_string(),
+                    wavelink_core::Error::Cancelled if cancel.load(std::sync::atomic::Ordering::SeqCst) => state::CANCELLED.into(),
+                    wavelink_core::Error::Cancelled => "The other device cancelled the transfer.".into(),
                     _ => "The connection kept dropping. Send again to continue where it stopped.".into(),
                 };
                 shared.finish(&tid, &name, false, false, Some(msg.clone()));
-                shared.set_notice(msg);
+                if msg != state::CANCELLED {
+                    shared.set_notice(msg);
+                }
             }
         }
     });
@@ -368,6 +390,16 @@ fn answer_prompt(core: State<'_, AppCore>, id: u64, yes: bool, pin: Option<Strin
         None => Answer::Yes(yes),
     };
     core.shared.answer(id, a);
+}
+
+#[tauri::command]
+fn clear_history(core: State<'_, AppCore>) {
+    core.shared.clear_history();
+}
+
+#[tauri::command]
+fn cancel_transfer(core: State<'_, AppCore>, id: String) {
+    core.shared.cancel(&id);
 }
 
 #[tauri::command]
@@ -571,7 +603,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, send_to, pick_and_send, answer_prompt, new_pin, forget_device, clear_notice,
-            speed_test, open_downloads, allow_firewall, set_autostart, get_autostart, web_state, web_share, web_stop
+            speed_test, open_downloads, allow_firewall, set_autostart, get_autostart, web_state, web_share, web_stop, cancel_transfer, clear_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running WaveLink");

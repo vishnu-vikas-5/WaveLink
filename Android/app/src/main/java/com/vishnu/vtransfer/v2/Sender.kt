@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit
 
 class PairingException(message: String) : IOException(message)
 class RefusedException(val code: String, message: String) : IOException(message)
+/** Stopped on purpose, by this device's Cancel button or the other device's. */
+class CancelledException : IOException("Cancelled.")
 
 interface SenderHooks {
     /** Show the verification code; return true when the user confirms it matches the other screen. */
@@ -25,7 +27,9 @@ data class SendOptions(
     /** Test-only: drop the connection after this many DATA bytes. */
     val abortAfterBytes: Long? = null,
     /** Test-only: flip a byte of this chunk the first time it is sent. */
-    val corruptChunk: Long? = null
+    val corruptChunk: Long? = null,
+    /** Set to true to stop: the receiver is told (CANCEL) and deletes the partial files. */
+    val cancel: java.util.concurrent.atomic.AtomicBoolean? = null
 )
 
 data class SendStats(val transferId: String, var dataBytesSent: Long = 0, var resentChunks: Long = 0, var nacks: Long = 0, var skippedBytes: Long = 0)
@@ -119,6 +123,7 @@ class Sender(private val identity: TlsIdentity, private val trust: TrustStore) {
             Wire.PING -> c.send(Wire.PONG)
             Wire.PONG -> {}
             Wire.ERROR -> throw refused(f.payload)
+            Wire.CANCEL -> throw CancelledException()
             -1 -> throw IOException("connection closed")
             else -> throw ProtocolException("unexpected message while sending")
         }
@@ -163,6 +168,18 @@ class Sender(private val identity: TlsIdentity, private val trust: TrustStore) {
         val resend = TreeMap<Long, Long>()
         var corrupted = false
         fun sendChunk(off: Long, buf: ByteArray) {
+            if (o.cancel?.get() == true) {
+                try { c.send(Wire.CANCEL, org.json.JSONObject().put("transferId", st.transferId).put("reason", "cancelled").toString().toByteArray()) } catch (_: IOException) {}
+                // Wait for the receiver to hang up, so closing does not reset the connection before it reads CANCEL.
+                val until = System.currentTimeMillis() + 5000
+                while (true) {
+                    val left = until - System.currentTimeMillis()
+                    if (left <= 0) break
+                    val e = events.poll(left, TimeUnit.MILLISECONDS) ?: break
+                    if (e.type == -1) break
+                }
+                throw CancelledException()
+            }
             val len = buf.size - Wire.DATA_HEADER_LEN
             val crc = Crc32c.compute(buf, Wire.DATA_HEADER_LEN, len)
             System.arraycopy(Wire.dataHeader(file, off, crc), 0, buf, 0, Wire.DATA_HEADER_LEN)
@@ -251,6 +268,7 @@ class Sender(private val identity: TlsIdentity, private val trust: TrustStore) {
             } catch (e: PairingException) { throw e
             } catch (e: RefusedException) { throw e
             } catch (e: NoSpaceException) { throw e
+            } catch (e: CancelledException) { throw e
             } catch (e: IOException) {
                 last = e
                 opts = opts.copy(abortAfterBytes = null, corruptChunk = null)

@@ -13,6 +13,7 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,8 @@ pub struct SendOptions {
     pub device_type: String,
     pub faults: Faults,
     pub connect_timeout: Duration,
+    /// Set to true to stop: the sender tells the receiver (CANCEL), which deletes the partial files.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl Default for SendOptions {
@@ -61,6 +64,7 @@ impl Default for SendOptions {
             device_type: "windows".into(),
             faults: Faults::default(),
             connect_timeout: Duration::from_secs(5),
+            cancel: None,
         }
     }
 }
@@ -281,6 +285,18 @@ fn send_file(
     let mut last_ping = Instant::now();
 
     let mut send_chunk = |c: &mut Conn, off: u64, data: &[u8], st: &mut SendStats, w: &mut Window| -> Result<()> {
+        if opts.cancel.as_ref().is_some_and(|f| f.load(Ordering::Relaxed)) {
+            let _ = c.send_json(t::CANCEL, &serde_json::json!({"transferId": st.transfer_id, "reason": "cancelled"}));
+            // Read until the receiver hangs up, so our close does not reset the connection
+            // before it has read CANCEL (unread data turns a close into a reset).
+            let until = Instant::now() + Duration::from_secs(5);
+            while let Some(left) = until.checked_duration_since(Instant::now()) {
+                if c.recv(left).is_err() {
+                    break;
+                }
+            }
+            return Err(Error::Cancelled);
+        }
         let crc = frame::crc32c(data);
         let idx = off / cs as u64;
         let h = frame::encode_data_header(file, off, crc);

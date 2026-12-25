@@ -35,6 +35,49 @@ pub struct TransferView {
     pub state: String, // "active" | "done" | "failed"
     pub message: Option<String>,
     pub finished_at: Option<u64>,
+    /// When the transfer started (ms since 1970) and, once finished, how long it took.
+    #[serde(default)]
+    pub started_ms: u64,
+    #[serde(default)]
+    pub took_secs: Option<f64>,
+    /// Whether the Cancel button can stop it.
+    #[serde(default)]
+    pub cancellable: bool,
+    /// Bytes already there when this run started (a resume), for the speed figure.
+    #[serde(skip)]
+    pub start_done: u64,
+}
+
+pub const CANCELLED: &str = "Cancelled.";
+
+/// Returns a new cancel flag for this transfer; the Cancel button sets it.
+impl Shared {
+    pub fn cancel_flag(&self, id: &str) -> Arc<std::sync::atomic::AtomicBool> {
+        let f = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.cancels.lock().unwrap().insert(id.to_string(), Arc::clone(&f));
+        f
+    }
+    pub fn cancel(&self, id: &str) {
+        if let Some(f) = self.cancels.lock().unwrap().get(id) {
+            f.store(true, Ordering::SeqCst);
+        }
+        self.changed();
+    }
+    /// Clears the finished list (the files themselves stay in Downloads).
+    pub fn clear_history(&self) {
+        let mut h = self.history.lock().unwrap();
+        h.clear();
+        let _ = std::fs::write(self.data_dir.join("history.json"), b"[]");
+        drop(h);
+        self.changed();
+    }
+    pub fn is_cancelled(&self, id: &str) -> bool {
+        self.cancels.lock().unwrap().get(id).is_some_and(|f| f.load(Ordering::SeqCst))
+    }
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 pub struct Shared {
@@ -47,6 +90,8 @@ pub struct Shared {
     pub history: Mutex<Vec<TransferView>>,
     pub notice: Mutex<Option<String>>,
     pub busy: AtomicU64,
+    /// Cancel flags for running transfers, by transfer id.
+    pub cancels: Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>,
     next_id: AtomicU64,
 }
 
@@ -63,6 +108,7 @@ impl Shared {
             history: Mutex::new(history),
             notice: Mutex::new(None),
             busy: AtomicU64::new(0),
+            cancels: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
         })
     }
@@ -117,10 +163,20 @@ impl Shared {
             state: "active".into(),
             message: None,
             finished_at: None,
+            started_ms: now_ms(),
+            took_secs: None,
+            cancellable: false,
+            start_done: done,
         });
+        e.cancellable = self.cancels.lock().unwrap().contains_key(id);
         e.done = done;
         e.total = total.max(1);
-        e.mb_per_s = mbps;
+        e.mb_per_s = if mbps > 0.0 {
+            mbps
+        } else {
+            let secs = now_ms().saturating_sub(e.started_ms) as f64 / 1000.0;
+            if secs > 0.5 { done.saturating_sub(e.start_done) as f64 / secs / 1e6 } else { 0.0 }
+        };
         if !name.is_empty() {
             e.name = name.into();
         }
@@ -140,9 +196,27 @@ impl Shared {
             state: "active".into(),
             message: None,
             finished_at: None,
+            started_ms: now_ms(),
+            took_secs: None,
+            cancellable: false,
+            start_done: 0,
         });
         drop(t);
-        v.state = if ok { "done".into() } else { "failed".into() };
+        self.cancels.lock().unwrap().remove(id);
+        v.cancellable = false;
+        let took = (now_ms().saturating_sub(v.started_ms)) as f64 / 1000.0;
+        v.took_secs = Some(took);
+        if ok && took > 0.0 {
+            // Average over the whole run, start to verified.
+            v.mb_per_s = v.total.saturating_sub(v.start_done) as f64 / took / 1e6;
+        }
+        v.state = if ok {
+            "done".into()
+        } else if message.as_deref() == Some(CANCELLED) {
+            "cancelled".into()
+        } else {
+            "failed".into()
+        };
         if ok {
             v.done = v.total;
         }

@@ -176,4 +176,44 @@ class V2InteropTest {
         assertEquals(want, got)
         rx.stop()
     }
+
+    @Test fun senderCancelDeletesPartialFiles() {
+        val inDir = tmp()
+        val (rx, port) = startReceiver(inDir)
+        val tx = Peer(name = "tx")
+        val flag = java.util.concurrent.atomic.AtomicBoolean(false)
+        val hooks = object : SenderHooks {
+            override fun confirmPairing(peerName: String, code: String) = true
+            override fun onProgress(durable: Long, total: Long) { if (durable >= 32 * MIB) flag.set(true) }
+        }
+        try {
+            Sender(tx.id, tx.trust).sendWithRetry("127.0.0.1", port, listOf(GeneratedSource("c.bin", 200 * MIB, 4)),
+                SendOptions(tx.hello, pin = PIN, cancel = flag), hooks, attempts = 3, pauseMs = 100)
+            fail("must stop")
+        } catch (e: CancelledException) {}
+        repeat(50) { if (inDir.list()!!.isNotEmpty()) Thread.sleep(100) }
+        assertEquals(emptyList<String>(), inDir.list()!!.sorted())
+        rx.stop()
+    }
+
+    @Test fun receiverCancelStopsSenderAndDeletesPartialFiles() {
+        val inDir = tmp()
+        val p = Peer(name = "rx")
+        val seen = AtomicLong()
+        val hooks = object : ReceiverHooks by AutoHooks {
+            override fun onProgress(transferId: String, received: Long, total: Long) = seen.set(received)
+            override fun shouldCancel(transferId: String) = seen.get() >= 32 * MIB
+        }
+        val r = Receiver(inDir, p.hello, p.id, p.trust, hooks)
+        val port = r.start(0, bindAll = false)
+        val tx = Peer(name = "tx")
+        try {
+            Sender(tx.id, tx.trust).sendWithRetry("127.0.0.1", port, listOf(GeneratedSource("d.bin", 200 * MIB, 5)),
+                SendOptions(tx.hello, pin = PIN), TxHooks(), attempts = 3, pauseMs = 100)
+            fail("must stop")
+        } catch (e: CancelledException) {}
+        repeat(50) { if (inDir.list()!!.isNotEmpty()) Thread.sleep(100) }
+        assertEquals(emptyList<String>(), inDir.list()!!.sorted())
+        r.stop()
+    }
 }

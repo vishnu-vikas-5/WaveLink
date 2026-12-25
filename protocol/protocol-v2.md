@@ -227,6 +227,16 @@ bug or a memory/disk fault; it is still caught.
    are deleted, and the user is told to send again.
 6. After the last file: `DONE`, then both close.
 
+### Cancel
+
+Either side may stop a transfer on purpose with `CANCEL {"transferId", "reason": "cancelled"}`.
+The other side stops. The receiver deletes the transfer's partial files (`.wlpart` and its
+map), so a cancelled transfer leaves nothing behind and does not resume; sending again starts
+from zero. A sender that cancels keeps reading until the receiver closes the connection (at
+most 5 seconds), so that closing does not reset the connection before CANCEL is read. A
+sender treats CANCEL from the receiver as final and does not retry. Files that were already
+verified and saved stay.
+
 ### Liveness
 
 PING every 10 s when nothing else was sent; PONG in reply. No frame for 120 s

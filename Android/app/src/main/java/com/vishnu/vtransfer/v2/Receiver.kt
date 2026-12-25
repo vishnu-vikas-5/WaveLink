@@ -17,6 +17,8 @@ interface ReceiverHooks {
     fun onFileSaved(transferId: String, file: File) {}
     fun onProblem(transferId: String, message: String) {}
     fun onBusy(busy: Boolean) {}
+    /** Polled while receiving; return true to stop. The sender is told (CANCEL) and the partial files are deleted. */
+    fun shouldCancel(transferId: String): Boolean = false
 }
 
 /** v2 receiver (protocol-v2.md). One thread per connection. */
@@ -148,6 +150,8 @@ class Receiver(
             val msg = "The receiving device ran out of space during the transfer. Free up space and send again; it will continue where it stopped."
             hooks.onProblem(offer.transferId, msg)
             c.error("no_space", msg)
+        } catch (e: CancelledException) {
+            c.close()
         } catch (e: SocketTimeoutException) {
         } catch (e: EOFException) {
         } catch (e: SocketException) {
@@ -170,6 +174,11 @@ class Receiver(
             val f = c.recv(IDLE_MS)
             when (f.type) {
                 Wire.DATA -> {
+                    if (hooks.shouldCancel(offer.transferId)) {
+                        c.send(Wire.CANCEL, org.json.JSONObject().put("transferId", offer.transferId).put("reason", "cancelled").toString().toByteArray())
+                        for (k in parts.indices) { parts[k]?.discard(); parts[k] = null }
+                        throw CancelledException()
+                    }
                     val h = Wire.decodeDataHeader(f.payload)
                     val i = indexOf[h.file] ?: throw ProtocolException("unknown file")
                     val part = parts[i] ?: continue
@@ -221,7 +230,12 @@ class Receiver(
                     }
                 }
                 Wire.DONE -> { hooks.onProgress(offer.transferId, total, total); return }
-                Wire.CANCEL -> return
+                Wire.CANCEL -> {
+                    // The sender stopped on purpose: delete what arrived, so nothing half-done is left.
+                    for (k in parts.indices) { parts[k]?.discard(); parts[k] = null }
+                    hooks.onProblem(offer.transferId, "The other device cancelled the transfer.")
+                    return
+                }
                 Wire.PING -> c.send(Wire.PONG)
                 Wire.PONG -> {}
                 Wire.ERROR -> return

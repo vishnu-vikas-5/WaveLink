@@ -73,15 +73,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         v2.listener = object : V2Listener {
             override fun onV2Progress(id: String, name: String, incoming: Boolean, done: Long, total: Long, bytesPerSec: Double) {
                 viewModelScope.launch {
-                    updateActiveTransfer(TransferItem(id, name, incoming, maxOf(total, 1L), done, TransferState.IN_PROGRESS, bytesPerSec))
+                    updateActiveTransfer(TransferItem(id, name, incoming, maxOf(total, 1L), done, TransferState.IN_PROGRESS, bytesPerSec,
+                        cancellable = !id.startsWith("web-")))
                 }
             }
             override fun onV2Finished(id: String, name: String, incoming: Boolean, ok: Boolean, message: String?) {
                 viewModelScope.launch {
                     val prev = _uiState.value.activeTransfers.firstOrNull { it.id == id }
                     val total = prev?.totalBytes ?: 1L
+                    val state = when {
+                        ok -> TransferState.COMPLETED
+                        message == V2Controller.CANCELLED || message == V2Controller.CANCELLED_BY_OTHER -> TransferState.CANCELLED
+                        else -> TransferState.FAILED
+                    }
                     completeActiveTransfer(TransferItem(id, name, incoming, total, if (ok) total else (prev?.bytesTransferred ?: 0L),
-                        if (ok) TransferState.COMPLETED else TransferState.FAILED, 0.0))
+                        state, 0.0, message = if (message == V2Controller.CANCELLED) null else message))
                 }
             }
         }
@@ -238,9 +244,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         updateActiveTransfer(transferItem)
     }
 
-    private fun updateActiveTransfer(item: TransferItem) {
+    /** Bytes already there when a run started (a resume), so speeds count only this run. */
+    private val startBytes = HashMap<String, Long>()
+
+    /** Stops a running encrypted transfer; the other device is told and partial files are deleted. */
+    fun cancelTransfer(id: String) = v2.cancel(id)
+
+    private fun updateActiveTransfer(raw: TransferItem) {
         val current = _uiState.value.activeTransfers.toMutableList()
-        val index = current.indexOfFirst { it.id == item.id }
+        val index = current.indexOfFirst { it.id == raw.id }
+        val prev = current.getOrNull(index)
+        val now = System.currentTimeMillis()
+        var item = raw.copy(startedAtMs = prev?.startedAtMs?.takeIf { it > 0 } ?: now)
+        if (item.state == TransferState.IN_PROGRESS) {
+            val b0 = startBytes.getOrPut(item.id) { item.bytesTransferred }
+            val el = (now - item.startedAtMs) / 1000.0
+            if (item.speedBytesPerSec <= 0 && el > 0.5) item = item.copy(speedBytesPerSec = (item.bytesTransferred - b0) / el)
+        } else {
+            item = stampEnd(item, prev)
+        }
         if (index >= 0) {
             current[index] = item
         } else {
@@ -249,7 +271,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application), An
         _uiState.value = _uiState.value.copy(activeTransfers = current)
     }
 
-    private fun completeActiveTransfer(item: TransferItem) {
+    /** The total time and, for a finished one, the average speed over the whole run. */
+    private fun stampEnd(raw: TransferItem, prev: TransferItem?): TransferItem {
+        if (raw.tookSecs != null) return raw
+        val started = prev?.startedAtMs?.takeIf { it > 0 } ?: raw.startedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val total = maxOf(raw.totalBytes, prev?.totalBytes ?: 0L)
+        val took = (System.currentTimeMillis() - started) / 1000.0
+        val b0 = startBytes.remove(raw.id) ?: 0L
+        val avg = if (raw.state == TransferState.COMPLETED && took > 0) (total - b0) / took else raw.speedBytesPerSec
+        return raw.copy(startedAtMs = started, totalBytes = total, tookSecs = took, speedBytesPerSec = avg, cancellable = false,
+            bytesTransferred = if (raw.state == TransferState.COMPLETED) total else raw.bytesTransferred)
+    }
+
+    private fun completeActiveTransfer(raw: TransferItem) {
+        val item = stampEnd(raw, _uiState.value.activeTransfers.firstOrNull { it.id == raw.id })
         val active = _uiState.value.activeTransfers.filter { it.id != item.id }
         val history = listOf(item) + _uiState.value.transferHistory
         _uiState.value = _uiState.value.copy(activeTransfers = active, transferHistory = history)

@@ -11,6 +11,12 @@ public protocol V2ReceiverHooks: AnyObject {
     func onFileSaved(transferId: String, url: URL)
     func onProblem(transferId: String, message: String)
     func onBusy(_ busy: Bool)
+    /// Polled while receiving; return true to stop. The sender is told (CANCEL) and the partial files are deleted.
+    func shouldCancel(transferId: String) -> Bool
+}
+
+public extension V2ReceiverHooks {
+    func shouldCancel(transferId: String) -> Bool { false }
 }
 
 /// v2 receiver on port 52343 (protocol-v2.md). One worker thread per connection.
@@ -165,6 +171,11 @@ public final class V2Receiver {
             let f = try c.recv(timeout: 120)
             switch f.type {
             case V2Wire.data:
+                if hooks?.shouldCancel(transferId: tid) == true {
+                    try? c.sendJSON(V2Wire.cancel, ["transferId": tid, "reason": "cancelled"])
+                    for k in parts.indices { parts[k]?.discard(); parts[k] = nil }
+                    throw V2Error.cancelled
+                }
                 let (file, offset, crc) = try V2Wire.decodeDataHeader(f.payload)
                 guard let i = indexOf[Int(file)] else { throw V2Error.protocolError("unknown file") }
                 guard let part = parts[i] else { continue }
@@ -209,7 +220,12 @@ public final class V2Receiver {
                     try c.sendJSON(V2Wire.fileResult, ["file": file, "ok": false, "missing": part.map.missing])
                 }
             case V2Wire.done: hooks?.onProgress(transferId: tid, received: total, total: total); return
-            case V2Wire.cancel, V2Wire.error: return
+            case V2Wire.cancel:
+                // The sender stopped on purpose: delete what arrived, so nothing half-done is left.
+                for k in parts.indices { parts[k]?.discard(); parts[k] = nil }
+                hooks?.onProblem(transferId: tid, message: "The other device cancelled the transfer.")
+                return
+            case V2Wire.error: return
             case V2Wire.ping: try c.send(V2Wire.pong)
             case V2Wire.pong: break
             default: c.error("protocol", "unexpected message"); return

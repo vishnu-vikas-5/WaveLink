@@ -126,7 +126,7 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
             let v2Start = Date()
             let v2 = V2Controller.shared
             DispatchQueue.global(qos: .userInitiated).async {
-                let outcome = v2.trySendV2(urls: urls, host: host) { durable, total in
+                let outcome = v2.trySendV2(urls: urls, host: host, cancelId: v2Id) { durable, total in
                     Task { @MainActor in
                         let el = Date().timeIntervalSince(v2Start)
                         onProgress(TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
@@ -146,9 +146,18 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
                         self.v2Attempted.insert(host)
                         self.sendFiles(urls: urls, to: device, onProgress: onProgress, onComplete: onComplete, onFailure: onFailure)
                         self.v2Attempted.remove(host)
+                    case .failure(let e) where (e as? V2Error) == .cancelled:
+                        let mine = V2Cancels.shared.contains(v2Id)
+                        var it = TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
+                                              totalBytes: max(v2Total, 1024), transferredBytes: 0, state: .cancelled, speedBytesPerSec: 0)
+                        it.message = mine ? nil : "The other device cancelled the transfer."
+                        onProgress(it)
+                        if !mine { v2.notice = it.message }
                     case .failure(let e):
-                        onProgress(TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
-                                                totalBytes: max(v2Total, 1024), transferredBytes: 0, state: .failed, speedBytesPerSec: 0))
+                        var it = TransferItem(id: v2Id, fileName: v2Name, direction: .sending, peerName: device.name,
+                                              totalBytes: max(v2Total, 1024), transferredBytes: 0, state: .failed, speedBytesPerSec: 0)
+                        it.message = e.localizedDescription
+                        onProgress(it)
                         onFailure(e.localizedDescription)
                         v2.notice = e.localizedDescription
                     }
@@ -284,7 +293,61 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
         delegate?.transferManagerDidUpdateTransfers(active: [], history: [])
     }
 
-    private func updateActiveTransfer(_ item: TransferItem) {
+    /// Bytes already there when a run started (a resume), so the speed counts only this run.
+    private var startBytes: [String: Int64] = [:]
+
+    /// Fills in the timer fields: start time, speed when the caller has none, and, once the
+    /// transfer ends, the total time and the average speed over the whole run.
+    private func stamp(_ item: TransferItem, previous: TransferItem?) -> TransferItem {
+        var it = item
+        it.startedAt = previous?.startedAt ?? item.startedAt ?? Date()
+        if it.state == .inProgress {
+            if startBytes[it.id] == nil { startBytes[it.id] = it.transferredBytes }
+            if it.speedBytesPerSec <= 0, let s = it.startedAt {
+                let el = Date().timeIntervalSince(s)
+                if el > 0.5 { it.speedBytesPerSec = Double(it.transferredBytes - (startBytes[it.id] ?? 0)) / el }
+            }
+            it.tookSecs = nil
+        } else {
+            if let p = previous, p.totalBytes > it.totalBytes { it.totalBytes = p.totalBytes }
+            if it.state == .completed { it.transferredBytes = it.totalBytes }
+            let took = Date().timeIntervalSince(it.startedAt ?? Date())
+            it.tookSecs = took
+            if it.state == .completed, took > 0 {
+                it.speedBytesPerSec = Double(it.totalBytes - (startBytes[it.id] ?? 0)) / took
+            }
+            startBytes[it.id] = nil
+            V2Cancels.shared.remove(it.id)
+        }
+        return it
+    }
+
+    /// Stops a running transfer. The other device is told and the partial files are deleted.
+    public func cancel(id: String) {
+        V2Cancels.shared.add(id)
+        // A browser upload or a v1 transfer cannot be stopped from here; v2 ones stop on their next chunk.
+    }
+
+    public func serverDidCancelTransfer(transferId: String, byOther: Bool) {
+        guard let cur = activeTransfers.first(where: { $0.id == transferId }) else { return }
+        var it = cur
+        it.state = .cancelled
+        it.message = byOther ? "The other device cancelled the transfer." : nil
+        completeActiveTransfer(stamp(it, previous: cur))
+    }
+
+    /// A receive that stopped with a problem: move it out of the running list.
+    public func serverDidEndTransfer(transferId: String, message: String) {
+        guard let cur = activeTransfers.first(where: { $0.id == transferId }) else { return }
+        var it = cur
+        it.state = .failed
+        it.message = message
+        completeActiveTransfer(stamp(it, previous: cur))
+    }
+
+    private func updateActiveTransfer(_ raw: TransferItem) {
+        let previous = activeTransfers.first(where: { $0.id == raw.id })
+        let item = stamp(raw, previous: previous)
         if let index = activeTransfers.firstIndex(where: { $0.id == item.id }) {
             activeTransfers[index] = item
         } else {
@@ -293,7 +356,8 @@ public final class MacTransferManager: ObservableObject, MacTransferServerDelega
         delegate?.transferManagerDidUpdateTransfers(active: activeTransfers, history: transferHistory)
     }
 
-    private func completeActiveTransfer(_ item: TransferItem) {
+    private func completeActiveTransfer(_ raw: TransferItem) {
+        let item = raw.tookSecs == nil ? stamp(raw, previous: activeTransfers.first(where: { $0.id == raw.id })) : raw
         activeTransfers.removeAll { $0.id == item.id }
         transferHistory.insert(item, at: 0)
         delegate?.transferManagerDidUpdateTransfers(active: activeTransfers, history: transferHistory)

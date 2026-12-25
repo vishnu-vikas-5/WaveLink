@@ -3,9 +3,11 @@ import Network
 import Security
 import CryptoKit
 
-public enum V2Error: Error, LocalizedError {
+public enum V2Error: Error, LocalizedError, Equatable {
     case closed, timeout, protocolError(String), refused(code: String, message: String)
     case pairing(String), noSpace(needed: UInt64, free: UInt64), io(String)
+    /// Stopped on purpose (this device's Cancel button, or the other device's).
+    case cancelled
 
     public var errorDescription: String? {
         switch self {
@@ -17,6 +19,7 @@ public enum V2Error: Error, LocalizedError {
         case .noSpace(let n, let f):
             return String(format: "Not enough free space. This transfer needs %.1f GB (including a safety margin) and %.1f GB is free. Free up space and send again.", Double(n) / 1e9, Double(f) / 1e9)
         case .io(let m): return m
+        case .cancelled: return "Cancelled."
         }
     }
 }

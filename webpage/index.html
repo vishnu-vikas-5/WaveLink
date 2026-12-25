@@ -253,34 +253,48 @@ async function upload(f, ui) {
   ui.id = id;
   if (ui.cancelled) return;
   let off = start.data.received;
-  const hasher = new WLHash.Sha256();
-  // Resuming: hash what the other side already has, straight from the file here.
-  for (let p = 0; p < off; p += PIECE) {
+  // The SHA-256 runs over the whole file once. It is kept between retries, so a dropped
+  // connection does not make the phone hash gigabytes again (that was slow and made it hot).
+  if (!ui.hasher || ui.hashedTo > off) { ui.hasher = new WLHash.Sha256(); ui.hashedTo = 0; }
+  const hasher = ui.hasher;
+  for (let p = ui.hashedTo; p < off; p += PIECE) {
     ui.text.textContent = `Checking what was already sent… ${size(p)}`;
-    hasher.update(new Uint8Array(await readPiece(f, p, Math.min(PIECE, off - p))));
+    const n = Math.min(PIECE, off - p);
+    hasher.update(new Uint8Array(await readPiece(f, p, n)));
+    ui.hashedTo = p + n;
   }
   const t0 = Date.now(), base = off;
-  let next = off < f.size ? readPiece(f, off, Math.min(PIECE, f.size - off)) : null;
-  while (off < f.size) {
-    if (ui.cancelled) return;
-    const buf = await next;
-    const len = buf.byteLength;
-    next = off + len < f.size ? readPiece(f, off + len, Math.min(PIECE, f.size - off - len)) : null; // read ahead
+  const piece = async (at) => {
+    const buf = await readPiece(f, at, Math.min(PIECE, f.size - at));
     const bytes = new Uint8Array(buf);
-    const crc = WLHash.crc32c(bytes);
+    return { at, buf, bytes, crc: WLHash.crc32c(bytes) };
+  };
+  // Pipeline: while one piece is on the network, read and check the next one and hash the
+  // last confirmed one, so the radio is not left idle while the phone computes.
+  let cur = off < f.size ? await piece(off) : null;
+  let confirmed = null;
+  while (cur) {
+    if (ui.cancelled) return;
     ui.ctl = new AbortController();
-    const r = await api("PUT", `/api/upload/${id}?offset=${off}`, buf, { "Content-Type": "application/octet-stream", "X-Chunk-CRC32C": String(crc) }, ui.ctl.signal);
+    const sending = api("PUT", `/api/upload/${id}?offset=${cur.at}`, cur.buf, { "Content-Type": "application/octet-stream", "X-Chunk-CRC32C": String(cur.crc) }, ui.ctl.signal);
+    if (confirmed) { hasher.update(confirmed.bytes); ui.hashedTo = confirmed.at + confirmed.bytes.length; confirmed = null; }
+    const nextAt = cur.at + cur.buf.byteLength;
+    const nextP = nextAt < f.size ? piece(nextAt) : Promise.resolve(null);
+    nextP.catch(() => {});
+    const r = await sending;
     if (r.status === 409) throw new Error("out of step"); // restart from what the other side has
     if (r.status === 507) { const e = new Error(r.data.message || "The other device is out of space."); e.fatal = true; throw e; }
     if (r.status !== 200) throw new Error("piece failed");
-    hasher.update(bytes);
-    off += len;
+    confirmed = cur;
+    off = nextAt;
     const secs = (Date.now() - t0) / 1000;
     ui.bar.style.width = (100 * off / f.size).toFixed(1) + "%";
     const rate = secs > 0 ? (off - base) / secs : 0;
     ui.text.textContent = `${size(off)} of ${size(f.size)}`;
     ui.spd.textContent = rate > 0 ? `${(rate / 1e6).toFixed(1)} MB/s · ~${clock((f.size - off) / rate)} left` : "";
+    cur = await nextP;
   }
+  if (confirmed) { hasher.update(confirmed.bytes); ui.hashedTo = confirmed.at + confirmed.bytes.length; }
   if (ui.cancelled) return;
   ui.text.textContent = "Checking the whole file…";
   const fin = await api("POST", `/api/upload/${id}/finish`, { sha256: hasher.hex() });

@@ -97,11 +97,13 @@ public final class V2Controller: ObservableObject {
         }
         func onUploadProgress(name: String, received: UInt64, total: UInt64) {
             Task { @MainActor in
+                self.controller?.webUploadActivity()
                 MacTransferManager.shared.serverDidProgressTransfer(transferId: "web-\(name)", fileName: name, bytesTransferred: Int64(received), totalBytes: Int64(total), speed: 0)
             }
         }
         func onUploadSaved(_ url: URL) {
             Task { @MainActor in
+                self.controller?.webUploadActivity(ended: true)
                 MacTransferManager.shared.serverDidCompleteTransfer(transferId: "web-\(url.lastPathComponent)", fileName: url.lastPathComponent, filePath: url.path, totalBytes: 0)
             }
         }
@@ -146,14 +148,34 @@ public final class V2Controller: ObservableObject {
     func refreshTrusted() { trusted = core.trust.all }
 
     func setBusy(_ on: Bool) {
-        busyCount += on ? 1 : -1
+        busyCount = max(0, busyCount + (on ? 1 : -1))
         if on && busyCount == 1 {
             IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                         IOPMAssertionLevel(kIOPMAssertionLevelOn), "WaveLink transfer" as CFString, &assertion)
-        } else if !on && busyCount == 0 && assertion != 0 {
-            IOPMAssertionRelease(assertion)
-            assertion = 0
+            // Also keep macOS from slowing WaveLink down (App Nap) while it is in the background.
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                             reason: "WaveLink transfer")
+        } else if !on && busyCount == 0 {
+            if assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 }
+            if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         }
+    }
+    private var activity: NSObjectProtocol?
+
+    /// Browser uploads had no keep-awake at all, so a long iPhone upload could be slowed by App Nap
+    /// or stopped by sleep. Each piece keeps the Mac awake for two more minutes.
+    private var webBusy = false
+    private var webIdle: DispatchWorkItem?
+    func webUploadActivity(ended: Bool = false) {
+        webIdle?.cancel()
+        if ended {
+            if webBusy { webBusy = false; setBusy(false) }
+            return
+        }
+        if !webBusy { webBusy = true; setBusy(true) }
+        let item = DispatchWorkItem { [weak self] in self?.webUploadActivity(ended: true) }
+        webIdle = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: item)
     }
 
     /// Asks the user on the main thread; safe to call from worker threads.
@@ -219,15 +241,27 @@ public final class V2Controller: ObservableObject {
             }
         }
         func onProblem(transferId: String, message: String) {
-            Task { @MainActor in self.controller?.notice = message }
+            Task { @MainActor in
+                if message == "The other device cancelled the transfer." {
+                    MacTransferManager.shared.serverDidCancelTransfer(transferId: transferId, byOther: true)
+                } else {
+                    MacTransferManager.shared.serverDidEndTransfer(transferId: transferId, message: message)
+                }
+                self.controller?.notice = message
+            }
         }
         func onBusy(_ busy: Bool) { Task { @MainActor in self.controller?.setBusy(busy) } }
+        func shouldCancel(transferId: String) -> Bool {
+            guard V2Cancels.shared.contains(transferId) else { return false }
+            Task { @MainActor in MacTransferManager.shared.serverDidCancelTransfer(transferId: transferId, byOther: false) }
+            return true
+        }
         func onProgress(durable: UInt64, total: UInt64) {}
     }
 
     /// Sends `urls` with v2 if the peer speaks it. Returns false if the peer is an old v1 app.
     /// Call from a background thread.
-    nonisolated func trySendV2(urls: [URL], host: String, progress: @escaping (UInt64, UInt64) -> Void) -> Result<Bool, Error> {
+    nonisolated func trySendV2(urls: [URL], host: String, cancelId: String? = nil, progress: @escaping (UInt64, UInt64) -> Void) -> Result<Bool, Error> {
         guard let identity = core.identity else { return .success(false) }
         if WiFiLinkInfo.current().band == "2.4 GHz" {
             Task { @MainActor in
@@ -240,6 +274,7 @@ public final class V2Controller: ObservableObject {
         let sources: [V2Source]
         do { sources = try urls.map { try V2FileSource(url: $0) } } catch { return .failure(error) }
         let sender = V2Sender(identity: identity, trust: trust, me: me)
+        if let cid = cancelId { sender.shouldCancel = { V2Cancels.shared.contains(cid) } }
         let tid = V2Sender.newTransferId()
         final class TxHooks: V2SenderHooks {
             let progress: (UInt64, UInt64) -> Void
@@ -338,4 +373,14 @@ enum V1Probe {
         let n = buf.withUnsafeMutableBytes { recv(fd, $0.baseAddress!, 4096, 0) }
         return n > 0 ? Array(buf[0..<n]) : []
     }
+}
+
+/// Transfers the user asked to stop, by id. Read from transfer threads, so it is locked.
+final class V2Cancels: @unchecked Sendable {
+    static let shared = V2Cancels()
+    private var ids = Set<String>()
+    private let lock = NSLock()
+    func add(_ id: String) { lock.lock(); ids.insert(id); lock.unlock() }
+    func remove(_ id: String) { lock.lock(); ids.remove(id); lock.unlock() }
+    func contains(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return ids.contains(id) }
 }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="wl-loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,9 +7,29 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <h1>WaveLink</h1>
-    <p class="sub" id="me"></p>
+  <!-- Launch loader: counts 0 to 100 while the app gets ready, then fades out (see motion.js). -->
+  <div id="wl-loader" aria-hidden="true">
+    <svg width="300" height="117" viewBox="0 0 360 140" fill="none" stroke="#1A1A1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="34" width="50" height="86" rx="10"/><path d="M38 110h10"/>
+      <rect x="266" y="44" width="76" height="52" rx="5"/><path d="M252 106h104"/>
+      <path class="wl-arc" d="M70 76 C 130 10, 210 10, 264 68" opacity=".7"/>
+      <rect class="wl-pkt" x="-6" y="-4" width="12" height="8" rx="2" fill="#1A1A1A" stroke="none"/>
+      <rect class="wl-pkt wl-pkt2" x="-6" y="-4" width="12" height="8" rx="2" fill="#1A1A1A" stroke="none"/>
+    </svg>
+    <div class="wl-count"><span id="wl-num">0</span><span class="pct">%</span></div>
+    <div class="wl-bar"><div id="wl-fill"></div></div>
+    <span class="mono">WAVELINK · GETTING READY ON THIS WI-FI</span>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="5" height="10" rx="1.5"/><rect x="15" y="8" width="7" height="6" rx="1"/><path d="M14 16h9"/><path d="M8 12c2 2 3-2 5 0"/></svg></div>
+      <div>
+        <h1>WaveLink</h1>
+        <span class="mono" id="me"></span>
+      </div>
+    </div>
+    <button id="webQr" class="primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Connect iPhone</button>
   </header>
 
   <section id="notice" class="card notice hidden"><p id="noticeText"></p><button id="noticeOk">OK</button></section>
@@ -17,55 +37,64 @@
   <section id="firewall" class="card hidden">
     <h2>Allow WaveLink on your network</h2>
     <p>Windows needs your OK so other devices can reach this PC. WaveLink only asks for <b>private</b> networks (like home Wi-Fi), never public ones.</p>
-    <button id="fwAllow">Allow on private networks</button>
+    <button id="fwAllow" class="primary">Allow on private networks</button>
   </section>
 
-  <section id="drop" class="card drop">
-    <p><b>Drop files here</b> or pick a device below and choose files.</p>
-    <p class="small" id="pendingFiles"></p>
-  </section>
+  <main class="grid">
+    <div class="col" data-stagger>
+      <section id="drop" class="drop">
+        <div class="ring"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></div>
+        <p class="serif big">Drop files to send</p>
+        <p class="small">or choose a device and pick files · any size, checked before it is saved</p>
+        <p class="small strong" id="pendingFiles"></p>
+      </section>
 
-  <section class="card iphone">
-    <h2>Connect an iPhone</h2>
-    <p class="small">No app needed. Show the code, then point the iPhone camera at it. Both devices must be on the same Wi-Fi. <b>This page is not encrypted on the Wi-Fi</b>, so use it on a network you trust.</p>
-    <button id="webQr" class="primary">Show QR code</button>
-    <button id="webShare">Share files with the iPhone</button>
-    <button id="webStop" class="link hidden">Stop sharing</button>
-    <div id="qr" class="qr"></div>
-    <p class="small" id="webUrl"></p>
-    <ul id="webFiles" class="list small"></ul>
-  </section>
+      <section class="card">
+        <div class="head"><h2>Transfers</h2><button id="openDownloads" class="mono link">DOWNLOADS \ WAVELINK</button></div>
+        <ul id="transfers" class="list"></ul>
+        <div class="head sub"><span class="mono">RECENT</span><button id="clearHistory" class="mono link hidden">CLEAR</button></div>
+        <ul id="history" class="list"></ul>
+      </section>
+    </div>
 
-  <section class="card">
-    <h2>Nearby devices</h2>
-    <ul id="peers" class="list"></ul>
-    <p class="small" id="noPeers">Looking for devices on this Wi-Fi… Keep WaveLink open on the other device.</p>
-  </section>
+    <div class="col" data-stagger>
+      <section class="card" id="iphone">
+        <div class="head"><h2>Connect an iPhone</h2><button id="webStop" class="mono link hidden">STOP SHARING</button></div>
+        <p class="small">No app needed. Show the code, then point the iPhone camera at it. Both devices must be on the same Wi-Fi or the iPhone's hotspot. <b>This page is not encrypted on the Wi-Fi</b>, so use it on a network you trust.</p>
+        <div class="row left"><button id="webQr2">Show QR code</button><button id="webShare">Share files with the iPhone</button></div>
+        <div id="qr" class="qr"></div>
+        <p class="small" id="webUrl"></p>
+        <ul id="webFiles" class="list"></ul>
+      </section>
 
-  <section class="card">
-    <h2>Transfers</h2>
-    <ul id="transfers" class="list"></ul>
-    <h3>History</h3>
-    <ul id="history" class="list small"></ul>
-    <button id="openDownloads" class="link">Open Downloads\WaveLink</button>
-  </section>
+      <section class="card">
+        <div class="head"><h2>Nearby devices</h2><span class="mono" id="peerCount"></span></div>
+        <div id="noPeers" class="radar">
+          <svg width="64" height="64" viewBox="0 0 80 80" fill="none" stroke="#1A1A1A" aria-hidden="true"><circle class="spin" cx="40" cy="40" r="36" stroke-dasharray="4 4" opacity=".5"/><circle cx="40" cy="40" r="24" stroke-dasharray="3 4" opacity=".6"/><circle cx="40" cy="40" r="10" stroke-width="1.5"/><circle cx="40" cy="40" r="3" fill="#1A1A1A"/></svg>
+          <div><p class="serif">Looking for devices</p><p class="small">Keep WaveLink open on the other device, on this Wi-Fi.</p></div>
+        </div>
+        <ul id="peers" class="list"></ul>
+        <p class="small" id="speedResult"></p>
+      </section>
 
+      <section class="card">
+        <h2>Pair a device</h2>
+        <p class="small">Encrypted transfers need a one-time pairing. On the other device, choose this PC and type:</p>
+        <p class="pin" id="pin"></p>
+        <button id="newPin" class="mono link">NEW PIN</button>
+        <ul id="trusted" class="list"></ul>
+      </section>
 
-  <section class="card">
-    <h2>Pair a device</h2>
-    <p class="small">Encrypted transfers need a one-time pairing. On the other device, choose this PC and type:</p>
-    <p class="pin" id="pin"></p>
-    <button id="newPin" class="link">New PIN</button>
-    <ul id="trusted" class="list small"></ul>
-  </section>
-
-  <section class="card">
-    <h2>Settings</h2>
-    <label><input type="checkbox" id="autostart"> Start WaveLink when I sign in</label>
-    <p class="small" id="speedResult"></p>
-  </section>
+      <section class="lock">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <div><p class="serif">Encrypted between WaveLink apps</p><p class="small">TLS 1.3 after a one-time pairing.</p>
+          <label class="small"><input type="checkbox" id="autostart"> Start WaveLink when I sign in</label></div>
+      </section>
+    </div>
+  </main>
 
   <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+  <script src="motion.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

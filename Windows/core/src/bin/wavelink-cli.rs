@@ -63,7 +63,11 @@ impl ReceiverHooks for CliRx {
     }
 }
 
-struct CliTx;
+struct CliTx {
+    /// Test hook: set the cancel flag once this many bytes are acknowledged (--cancel-after).
+    cancel_after: Option<u64>,
+    flag: Arc<std::sync::atomic::AtomicBool>,
+}
 impl SenderHooks for CliTx {
     fn confirm_pairing(&self, _peer: &str, code: &str) -> bool {
         println!("pairing: verification code {}", wavelink_core::sas::display(code));
@@ -71,6 +75,9 @@ impl SenderHooks for CliTx {
     }
     fn on_progress(&self, durable: u64, total: u64) {
         println!("acked {durable} {total}");
+        if self.cancel_after.is_some_and(|n| durable >= n) {
+            self.flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 }
 
@@ -122,6 +129,7 @@ fn main() {
                 let size = parse_size(&arg(&args, "--generate").expect("--file or --generate"));
                 Arc::new(GeneratedSource::new("generated.bin", size, 42))
             };
+            let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let opts = SendOptions {
                 chunk_size: arg(&args, "--chunk").map(|c| parse_size(&c) as u32).unwrap_or(wavelink_core::DEFAULT_CHUNK),
                 transfer_id: arg(&args, "--transfer-id"),
@@ -134,10 +142,12 @@ fn main() {
                     corrupt_chunk: arg(&args, "--corrupt-chunk").map(|v| v.parse().unwrap()),
                 },
                 connect_timeout: Duration::from_secs(5),
+                cancel: Some(Arc::clone(&cancel_flag)),
             };
+            let hooks = CliTx { cancel_after: arg(&args, "--cancel-after").map(|v| parse_size(&v)), flag: cancel_flag };
             let retries: u32 = arg(&args, "--retries").map(|v| v.parse().unwrap()).unwrap_or(1);
             let a = addr(&args, wavelink_core::V2_PORT);
-            let r = sender::send_with_retry(a, &id, &trust, &[src.clone()], &opts, &CliTx, retries, Duration::from_millis(500));
+            let r = sender::send_with_retry(a, &id, &trust, &[src.clone()], &opts, &hooks, retries, Duration::from_millis(500));
             match r {
                 Ok(s) => {
                     let secs = s.elapsed.as_secs_f64();
