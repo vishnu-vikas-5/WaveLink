@@ -177,6 +177,9 @@ class Receiver(
                     if (hooks.shouldCancel(offer.transferId)) {
                         c.send(Wire.CANCEL, org.json.JSONObject().put("transferId", offer.transferId).put("reason", "cancelled").toString().toByteArray())
                         for (k in parts.indices) { parts[k]?.discard(); parts[k] = null }
+                        // Keep reading until the sender hangs up, so it reads CANCEL before we close.
+                        val until = System.currentTimeMillis() + 5000
+                        try { while (System.currentTimeMillis() < until) { if (c.recv((until - System.currentTimeMillis()).coerceAtLeast(1).toInt()).type == -1) break } } catch (_: Exception) {}
                         throw CancelledException()
                     }
                     val h = Wire.decodeDataHeader(f.payload)

@@ -282,6 +282,14 @@ impl Receiver {
                                 p.discard();
                             }
                         }
+                        // Keep reading until the sender hangs up: closing now could abort the
+                        // connection (Windows does) before the sender reads CANCEL, and it would retry.
+                        let until = std::time::Instant::now() + Duration::from_secs(5);
+                        while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+                            if c.recv(left).is_err() {
+                                break;
+                            }
+                        }
                         return Err(Error::Cancelled);
                     }
                     let (file, offset, crc) = frame::decode_data_header(&f.payload)?;

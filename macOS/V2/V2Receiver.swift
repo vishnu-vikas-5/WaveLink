@@ -174,6 +174,9 @@ public final class V2Receiver {
                 if hooks?.shouldCancel(transferId: tid) == true {
                     try? c.sendJSON(V2Wire.cancel, ["transferId": tid, "reason": "cancelled"])
                     for k in parts.indices { parts[k]?.discard(); parts[k] = nil }
+                    // Keep reading until the sender hangs up, so it reads CANCEL before we close.
+                    let until = Date().addingTimeInterval(5)
+                    while Date() < until, (try? c.recv(timeout: until.timeIntervalSinceNow)) != nil {}
                     throw V2Error.cancelled
                 }
                 let (file, offset, crc) = try V2Wire.decodeDataHeader(f.payload)
