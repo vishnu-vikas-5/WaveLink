@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           ls -l files
           (cd files && sha256sum * > SHA256SUMS.txt)
-          NOTES="Built by the Release workflow. The Windows app has not been tested on a real PC yet. The Mac app is not notarized: drag it into Applications, open it once, then choose Open Anyway in System Settings > Privacy & Security (or run: xattr -dr com.apple.quarantine /Applications/WaveLink.app). The Android APK is signed with a throwaway key, so it may not install over an earlier WaveLink: uninstall the old app first. See TESTING.md for what was tested."
+          NOTES="Built by the Release workflow. The Windows app has not been tested on a real PC yet. Windows may block the unsigned installer: choose More info, then Run anyway (or first run in PowerShell: Unblock-File \"\$env:USERPROFILE\\Downloads\\WaveLink-Windows-setup.exe\"). On first start press Allow on private networks, and set your Wi-Fi as a Private network in Settings. The Mac app is not notarized: drag it into Applications, open it once, then choose Open Anyway in System Settings > Privacy & Security (or run: xattr -dr com.apple.quarantine /Applications/WaveLink.app). The Android APK is signed with a throwaway key, so it may not install over an earlier WaveLink: uninstall the old app first. See TESTING.md for what was tested."
           if [ -n "$INPUT_TAG" ] || [ "$REF_TYPE" = "tag" ]; then
             TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
             gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \

@@ -44,7 +44,10 @@
       </div>
       <div class="card">
         <h3>Windows <span class="tag">new · not yet tested on a real PC</span></h3>
-        <p>Run the installer. Windows may warn that the publisher is unknown: choose More info, then Run anyway. On first start, allow WaveLink through the firewall on private networks so other devices can reach it.</p>
+        <p>Run the installer. WaveLink is not signed yet, so Windows may say it protected your PC: choose More info, then Run anyway.</p>
+        <p>Or, before running it, paste this into PowerShell and press Enter. It tells Windows you trust the downloaded installer:</p>
+        <div class="cmd"><code id="win-cmd">Unblock-File "$env:USERPROFILE\Downloads\WaveLink-Windows-setup.exe"</code><button type="button" class="copy" data-copy="win-cmd">Copy</button></div>
+        <p>On first start, press Allow on private networks in WaveLink and choose Yes. Your Wi-Fi must be set as a private network: in Settings, open Network &amp; internet, then Wi-Fi, choose your network and pick Private network.</p>
         <a class="btn solid" href="https://github.com/vishnu-vikas-5/WaveLink/releases/latest/download/WaveLink-Windows-setup.exe">Download for Windows</a>
       </div>
       <div class="card">
