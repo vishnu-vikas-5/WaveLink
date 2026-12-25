@@ -42,6 +42,8 @@ import com.vishnu.vtransfer.model.DeviceKind
 import com.vishnu.vtransfer.model.TransferItem
 import com.vishnu.vtransfer.state.AppViewModel
 import com.vishnu.vtransfer.ui.components.DeviceRow
+import com.vishnu.vtransfer.ui.components.ConnectIPhoneCard
+import com.vishnu.vtransfer.ui.components.ConnectIPhoneDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +56,7 @@ fun HomeScreen(
 
     var showScanPinDialog by remember { mutableStateOf(false) }
     var showIPConnectDialog by remember { mutableStateOf(false) }
+    var showIPhoneDialog by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var ipInput by remember { mutableStateOf("") }
     var pendingTargetDevice by remember { mutableStateOf<com.vishnu.vtransfer.model.Device?>(null) }
@@ -170,6 +173,8 @@ fun HomeScreen(
                 filePicker.launch(arrayOf("*/*"))
             })
 
+            ConnectIPhoneCard(onClick = { showIPhoneDialog = true })
+
             AnimatedVisibility(
                 visible = uiState.stagedUris.isNotEmpty(),
                 enter = fadeIn() + expandVertically(),
@@ -216,6 +221,10 @@ fun HomeScreen(
             Spacer(modifier = Modifier.weight(1f))
             SecurityBadge()
         }
+    }
+
+    if (showIPhoneDialog) {
+        ConnectIPhoneDialog(viewModel, uiState.localIP, onDismiss = { showIPhoneDialog = false })
     }
 
     if (showIPConnectDialog) {

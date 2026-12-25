@@ -5,10 +5,12 @@ import AppKit
 struct V2BrowserShareView: View {
     @ObservedObject private var v2 = V2Controller.shared
     @State private var link: String?
+    /// The home screen's "Connect iPhone" sheet shows a code straight away.
+    var showQrAtStart = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Scan the code with the iPhone camera. Both devices must be on the same Wi-Fi. The page is not encrypted, so only use it on a network you trust. Keep the iPhone screen on until it finishes.")
+            Text("Point the iPhone camera at the code. Both devices must be on the same Wi-Fi. The page is not encrypted, so only use it on a network you trust. Keep the iPhone screen on until it finishes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
@@ -23,18 +25,22 @@ struct V2BrowserShareView: View {
                 Image(nsImage: img)
                     .interpolation(.none)
                     .resizable()
-                    .frame(width: 180, height: 180)
+                    .frame(width: 200, height: 200)
+                    .padding(10)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+                    .frame(maxWidth: .infinity)
                 Text("Works once, for 10 minutes. You will be asked to allow the browser.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if v2.webShared.isEmpty {
-                Text("No files shared yet. The browser can still send files to this Mac.").font(.caption).foregroundStyle(.secondary)
+                Text("No files shared yet. The iPhone can still send files to this Mac.").font(.caption).foregroundStyle(.secondary)
             } else {
                 ForEach(Array(v2.webShared.enumerated()), id: \.offset) { _, name in
                     Text(name).lineLimit(1).truncationMode(.middle)
                 }
             }
         }
+        .onAppear { if showQrAtStart && link == nil { link = v2.newBrowserLink() } }
     }
 
     private func pickFiles() {

@@ -36,7 +36,7 @@ struct SettingsView: View {
                     V2PairingView()
                 }
 
-                Section("Share with an iPhone or any browser") {
+                Section("Connect an iPhone or any browser") {
                     V2BrowserShareView()
                 }
 

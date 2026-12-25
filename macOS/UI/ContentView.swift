@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var showSettings: Bool = false
     @State private var showIPConnect: Bool = false
     @State private var showQRCode: Bool = false
+    @State private var showIPhone: Bool = false
     @State private var ipInput: String = ""
     @State private var qrImage: NSImage? = nil
     @ObservedObject private var v2 = V2Controller.shared
@@ -63,6 +64,9 @@ struct ContentView: View {
         .sheet(isPresented: $showQRCode) {
             qrCodeDialog
         }
+        .sheet(isPresented: $showIPhone) {
+            iPhoneSheet
+        }
         // Warnings and errors from transfers (2.4 GHz, not enough space, network blocks devices...)
         // used to show only inside Settings; show them where people are looking.
         .alert("WaveLink", isPresented: Binding(get: { v2.notice != nil && !showSettings },
@@ -106,6 +110,16 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 Button {
+                    showIPhone = true
+                } label: {
+                    Label("Connect iPhone", systemImage: "iphone")
+                        .font(.system(size: 13, weight: .bold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.primary)
+                .help("Send and receive with an iPhone: it scans a QR code, no app needed")
+
+                Button {
                     let payload = "AETHERLINK:HOST=\(appState.localIP);PORT=52341"
                     self.qrImage = QRCodeGenerator.generateQRCode(from: payload)
                     self.showQRCode = true
@@ -113,8 +127,8 @@ struct ContentView: View {
                     Label("Pair QR", systemImage: "qrcode")
                         .font(.system(size: 13, weight: .bold))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.primary)
+                .buttonStyle(.bordered)
+                .help("QR code for the WaveLink Android app")
 
                 Button {
                     showIPConnect = true
@@ -134,6 +148,29 @@ struct ContentView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private var iPhoneSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("Connect an iPhone", systemImage: "iphone")
+                    .font(.title2.bold())
+                Spacer()
+                Button { showIPhone = false } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            V2BrowserShareView(showQrAtStart: true)
+            HStack {
+                Spacer()
+                Button("Done") { showIPhone = false }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 420)
     }
 
     private var dropZone: some View {
@@ -415,7 +452,7 @@ struct ContentView: View {
 
     private var qrCodeDialog: some View {
         VStack(spacing: 16) {
-            Text("Scan with Mobile Camera")
+            Text("Scan with the WaveLink Android app")
                 .font(.system(size: 16, weight: .bold, design: .serif))
 
             if let img = qrImage {
@@ -433,7 +470,7 @@ struct ContentView: View {
                     )
             }
 
-            Text("Scan using the WaveLink app on mobile")
+            Text("For an iPhone, use Connect iPhone instead.")
                 .font(.caption)
                 .foregroundStyle(Color.primary.opacity(0.7))
 
