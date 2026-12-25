@@ -4,7 +4,7 @@
 # names stable: WaveLink-macOS.dmg, WaveLink-Windows-setup.exe, WaveLink-Android.apk.
 #
 # Start it by pushing a tag like v2.0.0, or from the Actions tab (Run workflow) with a tag name.
-# No secrets are needed: the Mac app is ad-hoc signed (not notarized), the Android APK is signed
+# No secrets are needed: without the optional MACOS_* secrets the Mac app is ad-hoc signed (not notarized), the Android APK is signed
 # with a throwaway debug key made on the runner, and the Windows installer is unsigned.
 name: Release
 
@@ -23,23 +23,44 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
+    env:
+      HAS_MACOS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Build a universal app (Apple silicon and Intel)
         working-directory: macOS
         run: swift build -c release --arch arm64 --arch x86_64
-      - name: Bundle WaveLink.app and the DMG
+      # Optional Developer ID signing and notarization. With these repository secrets unset (the
+      # default) the app is ad-hoc signed and macOS warns after a download. See TESTING.md.
+      - name: Import a Developer ID certificate (only if the secrets are set)
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        if: env.HAS_MACOS_CERT == 'true'
         run: |
           set -euo pipefail
+          KC="$RUNNER_TEMP/build.keychain"
+          KCPASS="$(uuidgen)"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KCPASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')
+          echo "MACOS_SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/cert.p12"
+      - name: Bundle WaveLink.app and the DMG (with a drag-to-Applications shortcut)
+        env:
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
           BIN=$(cd macOS && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Wavelink
-          APP=out/WaveLink.app
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp "$BIN" "$APP/Contents/MacOS/Wavelink"
-          cp macOS/Info.plist "$APP/Contents/Info.plist"
-          cp macOS/Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-          chmod +x "$APP/Contents/MacOS/Wavelink"
-          codesign --force --deep --sign - "$APP"
-          hdiutil create -volname "WaveLink" -srcfolder "$APP" -ov -format UDZO out/WaveLink-macOS.dmg
+          tools/make_mac_dmg.sh "$BIN" out/WaveLink-macOS.dmg
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: out/WaveLink-macOS.dmg }
 

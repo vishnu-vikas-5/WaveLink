@@ -71,3 +71,5 @@ jobs:
       - name: Universal release build (as the Release workflow does)
         working-directory: macOS
         run: swift build -c release --arch arm64 --arch x86_64
+      - name: Build and check the DMG (app + Applications shortcut, ad-hoc signed)
+        run: tools/make_mac_dmg.sh "$(cd macOS && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Wavelink" "$RUNNER_TEMP/WaveLink-macOS.dmg"
