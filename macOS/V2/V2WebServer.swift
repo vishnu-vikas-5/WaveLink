@@ -389,6 +389,19 @@ final class V2WebServer: @unchecked Sendable {
             let crc = UInt32(req.h("x-chunk-crc32c"))
             return uploadPiece(fd, String(p.dropFirst("/api/upload/".count)), offset, crc, body)
         }
+        if m == "DELETE" && p.hasPrefix("/api/upload/") {
+            // Cancel from the browser: forget the upload and delete what arrived so far.
+            r.drain(len)
+            let id = String(p.dropFirst("/api/upload/".count))
+            if let u = locked({ uploads.removeValue(forKey: id) }) {
+                u.lock.withLock {
+                    close(u.fd)
+                    try? FileManager.default.removeItem(at: u.part)
+                    try? FileManager.default.removeItem(at: u.meta)
+                }
+            }
+            return json(fd, 200, ["ok": true])
+        }
         if m == "POST" && p.hasPrefix("/api/upload/") && p.hasSuffix("/finish") {
             let id = String(p.dropFirst("/api/upload/".count).dropLast("/finish".count))
             return uploadFinish(fd, id, small()["sha256"] as? String ?? "")

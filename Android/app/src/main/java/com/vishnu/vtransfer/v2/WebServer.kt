@@ -221,6 +221,14 @@ class WebServer(
                 val u = uploads[p.removePrefix("/api/upload/")]
                 if (u == null) json(o, 404, JSONObject().put("message", "unknown upload")) else json(o, 200, JSONObject().put("received", u.received))
             }
+            req.method == "DELETE" && p.startsWith("/api/upload/") -> {
+                // Cancel from the browser: forget the upload and delete what arrived so far.
+                drain(i, len)
+                uploads.remove(p.removePrefix("/api/upload/"))?.let { u ->
+                    synchronized(u) { try { u.raf.close() } catch (_: Exception) {}; u.part.delete(); u.meta.delete() }
+                }
+                json(o, 200, JSONObject().put("ok", true))
+            }
             req.method == "POST" && p.startsWith("/api/upload/") && p.endsWith("/finish") ->
                 uploadFinish(o, p.removePrefix("/api/upload/").removeSuffix("/finish"), small().optString("sha256"))
             else -> { drain(i, len); json(o, 404, JSONObject().put("message", "not found")) }

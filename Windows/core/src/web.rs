@@ -255,6 +255,22 @@ impl WebServer {
                     None => json_resp(w, 404, &json!({"message": "unknown upload"})),
                 }
             }
+            ("DELETE", p) if p.starts_with("/api/upload/") => {
+                // Cancel from the browser: forget the upload and delete what arrived so far.
+                drain(r, len)?;
+                let id = &p["/api/upload/".len()..];
+                let gone = self.uploads.lock().unwrap().remove(id);
+                if let Some(arc) = gone {
+                    let (part, meta) = {
+                        let u = arc.lock().unwrap();
+                        (u.part.clone(), u.meta.clone())
+                    };
+                    drop(Arc::try_unwrap(arc)); // closes the file first, so Windows lets us delete it
+                    let _ = fs::remove_file(&part);
+                    let _ = fs::remove_file(&meta);
+                }
+                json_resp(w, 200, &json!({"ok": true}))
+            }
             ("POST", p) if p.starts_with("/api/upload/") && p.ends_with("/finish") => {
                 let id = p["/api/upload/".len()..p.len() - "/finish".len()].to_string();
                 let body = small_body(r)?;

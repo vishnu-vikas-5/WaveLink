@@ -172,4 +172,21 @@ final class V2WebTests: XCTestCase {
         XCTAssertTrue(V2WebServer.parseRange("bytes=10-", size: 10)! == (-1, -1))
         XCTAssertNil(V2WebServer.parseRange("bytes=1-2,4-5", size: 10))
     }
+
+    func testCancelDeletesThePartialUpload() throws {
+        let dir = tmpDir()
+        let (srv, port) = try server(dir, allow: true)
+        let s = try session(srv, port)
+        let h = ["X-WaveLink-Session": s]
+        let meta = jsonBody(["name": "clip.mov", "size": 3_000_000, "lastModified": 9])
+        let id = try http(port, "POST", "/api/upload", h, meta).json["id"] as! String
+        let piece = Data(repeating: 7, count: 1_000_000)
+        var good = h; good["X-Chunk-CRC32C"] = String(CRC32C.compute(piece))
+        XCTAssertEqual(try http(port, "PUT", "/api/upload/\(id)?offset=0", good, piece).code, 200)
+        XCTAssertEqual(try http(port, "DELETE", "/api/upload/\(id)", h).code, 200)
+        XCTAssertEqual(try http(port, "GET", "/api/upload/\(id)", h).code, 404)
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        XCTAssertEqual(left.count, 0)
+        XCTAssertEqual((try http(port, "POST", "/api/upload", h, meta).json["received"] as? NSNumber)?.intValue, 0)
+    }
 }

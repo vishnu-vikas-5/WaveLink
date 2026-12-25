@@ -201,3 +201,22 @@ fn upload_refused_when_disk_is_too_small() {
     assert!(js(&r)["message"].as_str().unwrap().contains("Not enough free space"));
     assert_eq!(left, 0);
 }
+
+#[test]
+fn cancel_deletes_the_partial_upload() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("in");
+    let (srv, addr) = start(dir.clone(), true);
+    let s = session(&srv, addr);
+    let data = vec![7u8; 1_000_000];
+    let meta = json!({"name": "clip.mov", "size": 3_000_000, "lastModified": 9}).to_string();
+    let id = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()))["id"].as_str().unwrap().to_string();
+    assert_eq!(put(addr, &s, &id, 0, &data, wavelink_core::frame::crc32c(&data)).code, 200);
+    assert!(std::fs::read_dir(&dir).unwrap().count() > 0, "partial file exists");
+    assert_eq!(http(addr, "DELETE", &format!("/api/upload/{id}"), &[("X-WaveLink-Session", &s)], b"").code, 200);
+    assert_eq!(http(addr, "GET", &format!("/api/upload/{id}"), &[("X-WaveLink-Session", &s)], b"").code, 404);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing left behind");
+    // Starting the same file again begins at 0.
+    let st = js(&http(addr, "POST", "/api/upload", &[("X-WaveLink-Session", &s)], meta.as_bytes()));
+    assert_eq!(st["received"], 0);
+}
