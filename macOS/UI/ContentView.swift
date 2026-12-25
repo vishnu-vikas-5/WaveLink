@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var showQRCode: Bool = false
     @State private var ipInput: String = ""
     @State private var qrImage: NSImage? = nil
+    @ObservedObject private var v2 = V2Controller.shared
 
     var body: some View {
         ZStack {
@@ -62,6 +63,14 @@ struct ContentView: View {
         .sheet(isPresented: $showQRCode) {
             qrCodeDialog
         }
+        // Warnings and errors from transfers (2.4 GHz, not enough space, network blocks devices...)
+        // used to show only inside Settings; show them where people are looking.
+        .alert("WaveLink", isPresented: Binding(get: { v2.notice != nil && !showSettings },
+                                                set: { if !$0 { v2.notice = nil } })) {
+            Button("OK") { v2.notice = nil }
+        } message: {
+            Text(v2.notice ?? "")
+        }
     }
 
     private var headerBar: some View {
@@ -70,7 +79,7 @@ struct ContentView: View {
                 SketchedLogoView(size: 42)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Wavelink")
+                    Text("WaveLink")
                         .font(.system(size: 22, weight: .bold, design: .serif))
                         .foregroundStyle(Color.primary)
                     HStack(spacing: 8) {
@@ -225,7 +234,7 @@ struct ContentView: View {
 
             if appState.activeTransfers.isEmpty {
                 VStack(spacing: 8) {
-                    Text("No active transfers yet. Drop files above and tap a device to initiate high-speed P2P transfer.")
+                    Text("No active transfers yet. Drop files above and tap a device to send them.")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.primary.opacity(0.5))
                         .multilineTextAlignment(.center)
@@ -351,10 +360,10 @@ struct ContentView: View {
             Text("🛡️")
                 .font(.system(size: 20))
             VStack(alignment: .leading, spacing: 2) {
-                Text("End-to-End Encrypted")
+                Text("Encrypted between WaveLink apps")
                     .font(.system(size: 13, weight: .bold, design: .serif))
                     .foregroundStyle(Color.primary)
-                Text("TLS 1.3 Local Network P2P Tunnel. Direct device-to-device transport without third-party servers.")
+                Text("TLS 1.3 after a one-time pairing, straight from device to device. Older 1.x apps still connect, but without encryption.")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.primary.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
@@ -424,7 +433,7 @@ struct ContentView: View {
                     )
             }
 
-            Text("Scan using the Wavelink app on mobile")
+            Text("Scan using the WaveLink app on mobile")
                 .font(.caption)
                 .foregroundStyle(Color.primary.opacity(0.7))
 

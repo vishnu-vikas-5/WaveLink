@@ -71,9 +71,9 @@ struct WavelinkApp: App {
                 .frame(minWidth: 860, minHeight: 620)
         }
 
-        MenuBarExtra("Wavelink", systemImage: "arrow.triangle.2.circlepath") {
+        MenuBarExtra("WaveLink", systemImage: "arrow.triangle.2.circlepath") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Wavelink P2P")
+                Text("WaveLink")
                     .font(.headline)
                 Divider()
 
@@ -100,7 +100,7 @@ struct WavelinkApp: App {
 
                 Divider()
 
-                Button("Open Wavelink") {
+                Button("Open WaveLink") {
                     NSApp.activate(ignoringOtherApps: true)
                 }
 

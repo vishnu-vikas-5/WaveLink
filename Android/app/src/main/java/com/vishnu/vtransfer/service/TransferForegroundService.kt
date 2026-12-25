@@ -23,7 +23,7 @@ class TransferForegroundService : Service() {
         const val ACTION_START = "ACTION_START_TRANSFER"
         const val ACTION_STOP = "ACTION_STOP_TRANSFER"
 
-        fun startService(context: Context, title: String = "Wavelink Transfer Active") {
+        fun startService(context: Context, title: String = "WaveLink transfer active") {
             val intent = Intent(context, TransferForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra("title", title)
@@ -49,7 +49,7 @@ class TransferForegroundService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     COMPLETION_CHANNEL_ID,
-                    "Wavelink Transfer Alerts",
+                    "WaveLink transfer alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = "Alerts when file transfers complete or fail"
@@ -139,7 +139,7 @@ class TransferForegroundService : Service() {
 
         val title = intent?.getStringExtra("title") ?: "Transferring Files..."
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Wavelink P2P Transfer")
+            .setContentTitle("WaveLink transfer")
             .setContentText(title)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setOngoing(true)
@@ -157,7 +157,7 @@ class TransferForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Wavelink Active Transfer",
+                "WaveLink active transfer",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Shows progress during active peer-to-peer file transfers"

@@ -7,21 +7,21 @@
     <key>CFBundleIdentifier</key>
     <string>com.vishnu.wavelink</string>
     <key>CFBundleName</key>
-    <string>Wavelink</string>
+    <string>WaveLink</string>
     <key>CFBundleDisplayName</key>
-    <string>Wavelink</string>
+    <string>WaveLink</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
-    <string>12.0</string>
+    <string>14.0</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Wavelink uses local network Wi-Fi to discover and transfer files to your mobile devices.</string>
+    <string>WaveLink uses your local Wi-Fi network to find your other devices and send files to them.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_vtransfer._tcp</string>
@@ -49,7 +49,7 @@
             <key>NSMenuItem</key>
             <dict>
                 <key>default</key>
-                <string>Send with Wavelink</string>
+                <string>Send with WaveLink</string>
             </dict>
             <key>NSMessage</key>
             <string>sendWithWavelinkService</string>

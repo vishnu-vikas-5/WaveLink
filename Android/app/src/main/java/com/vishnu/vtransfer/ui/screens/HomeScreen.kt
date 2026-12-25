@@ -136,7 +136,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Wavelink", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text("WaveLink", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text("Local IP: ${uiState.localIP}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -519,6 +519,6 @@ private fun SecurityBadge() {
     ) {
         Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Encrypted High-Speed Local Wi-Fi Connection", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Encrypted between WaveLink 2 apps on your Wi-Fi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

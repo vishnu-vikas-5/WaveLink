@@ -64,7 +64,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Local IP: ${uiState.localIP}", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("High-Speed P2P Wi-Fi Direct Engine Active", style = MaterialTheme.typography.bodySmall)
+                    Text("Other devices on this Wi-Fi find this phone automatically.", style = MaterialTheme.typography.bodySmall)
                 }
             }
 
