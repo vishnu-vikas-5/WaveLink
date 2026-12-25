@@ -163,7 +163,13 @@ class V2Controller(private val context: Context, deviceId: String, deviceName: S
     }
 
     /** A new one-time link for the QR code (valid 10 minutes, one browser). Null if the page could not start. */
-    fun newBrowserLink(lanIp: String): String? { startWeb(); return web?.newToken(lanIp) }
+    /** [lanIp] is only a fallback: the address comes from [com.vishnu.vtransfer.networking.LocalIPAddress.browserHost],
+     *  which also covers this phone's own hotspot and IPv6-only iPhone hotspots. */
+    fun newBrowserLink(lanIp: String): String? {
+        startWeb()
+        val host = com.vishnu.vtransfer.networking.LocalIPAddress.browserHost() ?: lanIp
+        return web?.newToken(host)
+    }
 
     /** Offers these files on the browser page. */
     fun shareWithBrowser(uris: List<Uri>) {

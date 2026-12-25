@@ -12,7 +12,9 @@ sourceSets {
             // Only files that import nothing from android.* belong here.
             srcDir("$appSrc/speedtest")
             srcDir("$appSrc/v2")
+            srcDir("$appSrc/networking")
             exclude("**/WifiLinkInfo.kt")
+            exclude("**/Android*.kt", "**/DeviceNameProvider.kt")
             exclude("**/android/**")
         }
     }

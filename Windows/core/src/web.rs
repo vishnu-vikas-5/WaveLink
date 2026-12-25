@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -622,5 +622,84 @@ fn graceful_close(w: &TcpStream, r: &mut BufReader<TcpStream>) {
             Ok(0) | Err(_) => break,
             Ok(n) => left = left.saturating_sub(n),
         }
+    }
+}
+
+/// Picks the address to put in the browser page's QR code.
+///
+/// `default_v4` is the address of the default route (may be absent). `cands` are this device's
+/// interface addresses as (interface name, address). Order of preference:
+/// 1. the default-route IPv4, if it is a private LAN address (10/8, 172.16/12, 192.168/16);
+/// 2. any other private IPv4 on a non-virtual interface;
+/// 3. a global or unique-local IPv6 address, in brackets.
+///
+/// Step 3 matters for iPhone Personal Hotspot on iOS 18 and later: every client there gets the same
+/// IPv4 address (192.0.0.2), which is not reachable, while IPv6 still works.
+pub fn choose_host(default_v4: Option<IpAddr>, cands: &[(String, IpAddr)]) -> Option<String> {
+    let virt = |n: &str| {
+        let n = n.to_ascii_lowercase();
+        ["vethernet", "virtualbox", "vmware", "vmnet", "wsl", "hyper-v", "docker", "tailscale", "zerotier", "loopback", "isatap", "teredo", "openvpn", "wireguard"]
+            .iter()
+            .any(|v| n.contains(v))
+            || ["utun", "tun", "tap", "ppp"].iter().any(|v| n.starts_with(v))
+    };
+    let private_v4 = |ip: &IpAddr| match ip {
+        IpAddr::V4(a) => a.is_private(),
+        _ => false,
+    };
+    if let Some(d) = default_v4 {
+        if private_v4(&d) && cands.iter().any(|(n, ip)| *ip == d && !virt(n)) {
+            return Some(d.to_string());
+        }
+    }
+    if let Some((_, ip)) = cands.iter().find(|(n, ip)| !virt(n) && private_v4(ip)) {
+        return Some(ip.to_string());
+    }
+    let v6_ok = |ip: &IpAddr, global: bool| match ip {
+        IpAddr::V6(a) => {
+            let s0 = a.segments()[0];
+            if global { (s0 & 0xe000) == 0x2000 } else { (s0 & 0xfe00) == 0xfc00 }
+        }
+        _ => false,
+    };
+    for global in [true, false] {
+        if let Some((_, ip)) = cands.iter().find(|(n, ip)| !virt(n) && v6_ok(ip, global)) {
+            return Some(format!("[{ip}]"));
+        }
+    }
+    default_v4.map(|d| d.to_string())
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::choose_host;
+    use std::net::IpAddr;
+
+    fn c(n: &str, a: &str) -> (String, IpAddr) {
+        (n.to_string(), a.parse().unwrap())
+    }
+
+    #[test]
+    fn home_wifi_uses_ipv4() {
+        let cands = [c("Wi-Fi", "192.168.1.20"), c("Wi-Fi", "2401:db8::20"), c("vEthernet (WSL)", "172.28.0.1")];
+        assert_eq!(choose_host(Some("192.168.1.20".parse().unwrap()), &cands).as_deref(), Some("192.168.1.20"));
+    }
+
+    #[test]
+    fn old_iphone_hotspot_uses_172_20_10() {
+        let cands = [c("Wi-Fi", "172.20.10.3")];
+        assert_eq!(choose_host(Some("172.20.10.3".parse().unwrap()), &cands).as_deref(), Some("172.20.10.3"));
+    }
+
+    #[test]
+    fn ios18_hotspot_falls_back_to_ipv6() {
+        let cands = [c("Wi-Fi", "192.0.0.2"), c("Wi-Fi", "fe80::1"), c("Wi-Fi", "2401:4900:1:2::5"), c("vEthernet (WSL)", "172.28.0.1")];
+        assert_eq!(choose_host(Some("192.0.0.2".parse().unwrap()), &cands).as_deref(), Some("[2401:4900:1:2::5]"));
+    }
+
+    #[test]
+    fn vpn_default_route_is_skipped() {
+        let cands = [c("Tailscale", "100.64.0.1"), c("Wi-Fi", "10.0.0.7")];
+        assert_eq!(choose_host(Some("100.64.0.1".parse().unwrap()), &cands).as_deref(), Some("10.0.0.7"));
     }
 }

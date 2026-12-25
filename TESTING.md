@@ -133,3 +133,16 @@ python3 tools/embed_webpage.py
   the test build itself.
 - No secrets, API keys or accounts anywhere. The release workflow uses only the built-in
   `GITHUB_TOKEN` to create a **draft** release.
+
+## iPhone Personal Hotspot (NOT RUN)
+
+Needs a real iPhone. Record the iOS version.
+
+1. Turn on Personal Hotspot on the iPhone. Join it from the Mac (or Windows PC, or Android phone).
+2. In WaveLink, choose Connect iPhone. Note whether the code shows a dotted address or one in brackets (IPv6).
+3. Scan it with the same iPhone. Check that the page opens, a download works and an upload works.
+4. Repeat with the Android phone as the hotspot and the iPhone joined to it.
+
+Expected: on iOS 18 and later the code uses IPv6, because hotspot clients all get 192.0.0.2 there.
+Not known yet: whether every carrier gives hotspot clients an IPv6 address. Without one, step 3 will fail and
+the fix is the Android-as-hotspot setup, or a Wi-Fi router.

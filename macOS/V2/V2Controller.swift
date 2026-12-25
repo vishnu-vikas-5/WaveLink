@@ -124,8 +124,8 @@ public final class V2Controller: ObservableObject {
 
     /// A new one-time link for the QR code (10 minutes, one browser), or nil if the page could not start.
     public func newBrowserLink() -> String? {
-        guard let ip = LocalIPAddress.getLocalIP(), let w = startWeb() else {
-            if LocalIPAddress.getLocalIP() == nil { notice = "This Mac is not on a Wi-Fi or local network." }
+        guard let ip = LocalIPAddress.browserHost(), let w = startWeb() else {
+            if LocalIPAddress.browserHost() == nil { notice = "This Mac is not on a Wi-Fi or local network." }
             return nil
         }
         return w.newToken(lanIP: ip)

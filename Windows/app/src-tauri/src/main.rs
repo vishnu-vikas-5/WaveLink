@@ -128,15 +128,20 @@ impl wavelink_core::web::WebHooks for WebHooksImpl {
     }
 }
 
-/// This PC's address on the local network (no packet is sent).
+/// This PC's address for the browser page's QR code (no packet is sent). See
+/// wavelink_core::web::choose_host: private IPv4 first, then IPv6 (needed on iOS 18+ iPhone hotspots).
 fn lan_ip() -> String {
-    std::net::UdpSocket::bind("0.0.0.0:0")
+    let default_v4 = std::net::UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| {
             s.connect("10.255.255.255:1")?;
             s.local_addr()
         })
-        .map(|a| a.ip().to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into())
+        .map(|a| a.ip())
+        .ok();
+    let cands: Vec<(String, std::net::IpAddr)> = if_addrs::get_if_addrs()
+        .map(|v| v.into_iter().filter(|i| !i.is_loopback()).map(|i| (i.name.clone(), i.ip())).collect())
+        .unwrap_or_default();
+    wavelink_core::web::choose_host(default_v4, &cands).unwrap_or_else(|| "127.0.0.1".into())
 }
 
 fn qr_svg(text: &str) -> String {
@@ -508,6 +513,11 @@ fn main() {
                     std::thread::spawn(move || w2.serve(l));
                 }
                 Err(_) => shared.set_notice("Port 52345 is in use, so the iPhone page is not available."),
+            }
+            // Also listen on IPv6: on iOS 18+ iPhone hotspots the iPhone can only reach this PC over IPv6.
+            if let Ok(l6) = TcpListener::bind(("::", wavelink_core::web::PORT)) {
+                let w6 = Arc::clone(&web);
+                std::thread::spawn(move || w6.serve(l6));
             }
             let discovery = discovery::start(&device_id, &device_name);
             let _ = platform::register_context_menu();

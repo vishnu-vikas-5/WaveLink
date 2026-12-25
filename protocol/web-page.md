@@ -51,3 +51,19 @@ mode; it is not built yet.)
 
 - iPhone to iPhone is not possible: an iPhone cannot serve this page.
 - Folders are not supported, only files.
+
+## Address in the QR code
+
+Each app puts one address in the QR code, chosen the same way on Mac, Windows and Android:
+
+1. A private IPv4 address (10/8, 172.16/12, 192.168/16) on a Wi-Fi, Ethernet or hotspot interface. Virtual,
+   VPN and mobile-data interfaces are skipped. On Windows the default-route address is tried first.
+2. Otherwise a global IPv6 address, then a unique-local one, written in brackets (`http://[2401:…]:52345/`).
+
+Step 2 is for an iPhone's own Personal Hotspot on iOS 18 and later. There every client gets the same IPv4
+address (192.0.0.2), which the iPhone cannot reach, and Apple says to use IPv6 between devices. So the servers
+listen on IPv6 as well as IPv4: Mac with one dual-stack socket, Windows with a second listener on `[::]`,
+Android's `ServerSocket` already listens on both.
+
+When this device is itself the hotspot (an Android phone or a Windows PC sharing its connection), its hotspot
+interface is a private IPv4 network and step 1 picks it.

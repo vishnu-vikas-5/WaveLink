@@ -64,22 +64,44 @@ final class V2WebServer: @unchecked Sendable {
     @discardableResult
     func start(port: UInt16 = V2WebServer.port, bindAll: Bool = true) throws -> UInt16 {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        // bindAll: one dual-stack socket (IPv6 with IPv4-mapped addresses), because on iOS 18+ an iPhone
+        // reaches a Mac on its Personal Hotspot only over IPv6. Tests bind IPv4 loopback.
+        let fd = socket(bindAll ? AF_INET6 : AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw V2Error.io("socket failed") }
         var yes: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = port.bigEndian
-        addr.sin_addr = in_addr(s_addr: bindAll ? INADDR_ANY : inet_addr("127.0.0.1"))
-        let bound = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        var boundPort: UInt16 = 0
+        if bindAll {
+            var no: Int32 = 0
+            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &no, socklen_t(MemoryLayout<Int32>.size))
+            var addr = sockaddr_in6()
+            addr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            addr.sin6_family = sa_family_t(AF_INET6)
+            addr.sin6_port = port.bigEndian
+            addr.sin6_addr = in6addr_any
+            let bound = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+            }
+            guard bound == 0, listen(fd, 16) == 0 else { close(fd); throw V2Error.io("port \(port) is in use") }
+            var got = sockaddr_in6()
+            var len = socklen_t(MemoryLayout<sockaddr_in6>.size)
+            _ = withUnsafeMutablePointer(to: &got) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
+            boundPort = UInt16(bigEndian: got.sin6_port)
+        } else {
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = port.bigEndian
+            addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+            let bound = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            guard bound == 0, listen(fd, 16) == 0 else { close(fd); throw V2Error.io("port \(port) is in use") }
+            var got = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = withUnsafeMutablePointer(to: &got) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
+            boundPort = UInt16(bigEndian: got.sin_port)
         }
-        guard bound == 0, listen(fd, 16) == 0 else { close(fd); throw V2Error.io("port \(port) is in use") }
-        var got = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &got) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
         locked { listenFd = fd }
         let t = Thread { [weak self] in
             while true {
@@ -99,7 +121,7 @@ final class V2WebServer: @unchecked Sendable {
             }
         }
         t.start()
-        return UInt16(bigEndian: got.sin_port)
+        return boundPort
     }
 
     /// Send FIN, then read until the browser closes (or 2 s pass). Closing with unread input makes
