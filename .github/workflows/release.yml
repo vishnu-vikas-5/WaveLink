@@ -3,7 +3,11 @@
 # The download page in /site links to .../releases/latest/download/<file name below>, so keep the
 # names stable: WaveLink-macOS.dmg, WaveLink-Windows-setup.exe, WaveLink-Android.apk.
 #
-# Start it by pushing a tag like v2.0.0, or from the Actions tab (Run workflow) with a tag name.
+# Two ways it runs:
+# - Push a tag like v2.0.0 (or Run workflow with a tag name): builds a new DRAFT release.
+# - Push app changes to transfer-v2 or main: rebuilds the three files and REPLACES them in the
+#   newest published release, and moves that release's tag to the new commit. No new release is made.
+#   Changes only to the website (site/), the old web/ folder or .md files do not trigger this.
 # No secrets are needed: without the optional MACOS_* secrets the Mac app is ad-hoc signed (not notarized), the Android APK is signed
 # with a throwaway debug key made on the runner, and the Windows installer is unsigned.
 name: Release
@@ -11,6 +15,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [transfer-v2, main]
+    paths-ignore: ["site/**", "web/**", "**/*.md"]
   workflow_dispatch:
     inputs:
       tag:
@@ -19,6 +25,11 @@ on:
 
 permissions:
   contents: write
+
+# A newer push cancels an older run that is still building, so the release ends up with the newest files.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mac:
@@ -110,14 +121,27 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: files, merge-multiple: true }
-      - name: Create the draft release with the three files
+      - name: Create a draft release, or replace the files in the newest release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
           ls -l files
           (cd files && sha256sum * > SHA256SUMS.txt)
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "WaveLink $TAG" \
-            --notes "Built by the Release workflow. The Windows app has not been tested on a real PC yet. The Mac app is not notarized (right-click, Open). The Android APK is signed with a throwaway key, so it may not install over an earlier WaveLink: uninstall the old app first. See TESTING.md for what was tested."
+          NOTES="Built by the Release workflow. The Windows app has not been tested on a real PC yet. The Mac app is not notarized: drag it into Applications, open it once, then choose Open Anyway in System Settings > Privacy & Security (or run: xattr -dr com.apple.quarantine /Applications/WaveLink.app). The Android APK is signed with a throwaway key, so it may not install over an earlier WaveLink: uninstall the old app first. See TESTING.md for what was tested."
+          if [ -n "$INPUT_TAG" ] || [ "$REF_TYPE" = "tag" ]; then
+            TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+            gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+              --title "WaveLink $TAG" --notes "$NOTES"
+          else
+            # Branch push: update the newest published release in place.
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            echo "Replacing the files in $TAG with builds of $GITHUB_SHA"
+            gh release upload "$TAG" files/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES
+          
+          Updated in place from commit $GITHUB_SHA."
+          fi
